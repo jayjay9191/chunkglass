@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const ui = {
  replayHint:'在仓库根目录运行以下命令。把示例文件名换成网页导出的 JSON 文件，即可按原分块方式复测。',
  recorded:'录制分块 · 对话',recordMode:'录制分块',scanMode:'单切点扫描',start:'起点',finish:'终点',
- repeat:'误删重复事件',dedupe:'误删相同块',chunk:'分块',
+ repeat:'误删重复事件',dedupe:'误删相同块',chunk:'分块',byte:'字节',
  guide:'命令行指南', tag:'流式数据切分实验室', heading:'哪一个字节让解析出错？',
  intro:'拖动分割线，对比整段接收与分两次接收时的事件。', stream:'输入流',case:'测试样本',
  tokens:'对话片段',utf8:'多语言文本',usage:'用量记录 · CRLF',multi:'多行事件',own:'自定义输入',
@@ -18,6 +18,9 @@ const strings = [...document.querySelectorAll('[data-i]')].map(el=>[el,el.textCo
 let zh = navigator.language.startsWith('zh');
 let raw = '', view, notice, computing = false, job = 0;
 let previous = 'eager', recording = null;
+// Extra checks belong to the current bytes, including across parser changes.
+const extraCuts = new Set();
+let scanCut = null; // A new sweep temporarily clears the rendered view.
 const choose = (en,cn) => zh ? cn : en;
 const glyphDecoder = new TextDecoder('utf-8',{ignoreBOM:true});
 const parsers = {
@@ -65,8 +68,9 @@ function invalidate(error=['Run the test to update this comparison.','运行测�
  $('status').className=''; $('status').textContent=choose('Waiting','待测试');
 }
 function use(text,cuts=null){
+ extraCuts.clear();scanCut=null;
  raw=text;$('input').value=text;
- recording=cuts ? {cuts,active:true,index:0,edge:'end',scanCut:null} : null;
+ recording=cuts ? {cuts,active:true,index:0,edge:'end'} : null;
 }
 function sample(){
  const key=$('fixture').value;
@@ -81,7 +85,8 @@ function sample(){
  $('parser').value=key==='utf8'?'lossy':key==='multi'?'reset':'eager';
  use(samples[key]);run();
 }
-async function run(prev=recording?.scanCut){
+async function run(prev=scanCut){
+ scanCut=prev;
  const seq=++job, data=bytes(raw), model=$('parser').value;
  labels();
  if(model!=='buffered')previous=model;
@@ -96,8 +101,9 @@ async function run(prev=recording?.scanCut){
    paint();return;
  }
  const cuts=offsets(data.length,Math.min(2048, Math.floor(8*1024*1024/data.length)));
- if(prev && prev<data.length && !cuts.includes(prev)){
-   cuts.push(prev);cuts.sort((a,b)=>a-b);
+ if(prev && prev<data.length && !cuts.includes(prev))extraCuts.add(prev);
+ if(extraCuts.size){
+   cuts.push(...extraCuts);cuts.sort((a,b)=>a-b);
  }
  const errors=new Set();
  computing=true;view=null;$('empty').hidden=false;$('result').hidden=true;
@@ -147,19 +153,36 @@ function drawRail(){
    });
  }
 }
-function events(id,items,highlight,focus){
+// Return a UTF-16 offset at a code point boundary, even for two emoji
+// with a shared high surrogate. A shorter payload can end at this offset.
+function firstChanged(a,b){
+ let i=0;
+ while(i<a.length && i<b.length && a.codePointAt(i)===b.codePointAt(i)){
+   i+=a.codePointAt(i)>0xffff?2:1;
+ }
+ return i;
+}
+function events(id,items,highlight,focus,changedAt){
+ let marker;
  const start=Math.max(0,Math.min(items.length-60,focus-3));
  const list=$(id),end=Math.min(items.length,start+60);
  const rows=items.slice(start,end).map((s,i)=>{
   const el=document.createElement('li');
-  el.textContent=s||choose('(empty)','（空）');
+  if(i+start===focus && changedAt!==undefined && s){
+    const text=document.createElement('span');
+    marker=document.createElement('mark');
+    const end=changedAt+(s.codePointAt(changedAt)>0xffff?2:1);
+    marker.textContent=s.slice(changedAt,end);
+    text.append(s.slice(0,changedAt),marker,s.slice(end));
+    el.append(text);
+  }else el.textContent=s||choose('(empty)','（空）');
   if(i+start===highlight)el.className='diff';
   return el;
  });
  list.style.counterReset='row '+start;
  list.replaceChildren(...rows);
- const target=rows[Math.min(focus-start,rows.length-1)];
- list.scrollTop=target && focus-start>2 ?
+ const target=marker??rows[Math.min(focus-start,rows.length-1)];
+ list.scrollTop=target && (marker || focus-start>2) ?
    target.getBoundingClientRect().top-list.getBoundingClientRect().top+list.scrollTop-34:0;
  const unit=items.length===1?choose(' event',' 条'):choose(' events',' 条');
  $(id==='base'?'countA':'countB').textContent=items.length>60?
@@ -220,14 +243,16 @@ function inspectChunk(){
  $('context').textContent=context;
  drawRail();showBytes(data,offset);
 }
-function paint(){
+function paint(selectedOutput){
  if(!view)return;
  const {data,model,base,errors,cut,cuts}=view;
  const replaying=!!recording?.active;
- const out=replaying?view.out:adapters[model](splitAt(data,cut)), delta=difference(base,out);
+ const out=replaying?view.out:(selectedOutput??adapters[model](splitAt(data,cut))), delta=difference(base,out);
  const stat=$('status'),n=replaying?recording.cuts.length+1:cuts.length;
- $('cutname').hidden=replaying && n>30;
- $('jump').hidden=!$('cutname').hidden;
+ $('cutname').hidden=!replaying || n>30;
+ $('jump').hidden=!replaying || n<=30;
+ $('byte-jump').hidden=replaying;
+ $('byte-error').textContent='';
  $('axis').hidden=$('pointer').hidden=replaying;
  $('boundaries').hidden=!replaying;
  $('range').max=n-1;$('range').disabled=n===1;
@@ -245,11 +270,14 @@ function paint(){
    inspectChunk();
  }else{
    const idx=cuts.indexOf(cut);
-   if(recording)recording.scanCut=cut;
+   scanCut=cut;
    stat.className=errors.size?'':'ok';
    stat.textContent=zh?('异常 '+errors.size+' / '+n):(errors.size+' of '+n+' cuts differ');
    $('delivery').textContent=choose('Two packets',ui.two);
    $('cutname').textContent=choose('Byte ','字节 ')+cut;
+   const field=$('byte-number');
+   field.value=cut;field.max=data.length-1;
+   field.title=choose('Split after byte ','在此字节后切分 ')+ '(1–'+field.max+')';
    $('total').textContent='/ '+data.length;
    $('range').value=idx;$('range').setAttribute('aria-valuetext',$('cutname').textContent);
    $('prev').disabled=$('next').disabled=!errors.size;
@@ -294,21 +322,22 @@ function paint(){
  const [en,cn,detail,hint]=tips[delta?.kind||'match'];
  $('reason').textContent=choose(en,cn);$('explain').textContent=choose(detail,hint);
  const focus=delta?.index??0;
- events('base',base,delta?.kind==='missing'?focus:-1,focus);
- events('actual',out,delta && delta.kind!=='missing'?focus:-1,focus);
+ const changedAt=delta?.kind==='changed'?firstChanged(base[focus],out[focus]):undefined;
+ events('base',base,delta?.kind==='missing'?focus:-1,focus,changedAt);
+ events('actual',out,delta && delta.kind!=='missing'?focus:-1,focus,changedAt);
  $('ref').textContent=model==='buffered'?choose('Restore parser','恢复原解析器'):choose('Try buffered parser','改用完整缓冲');
 }
 function jump(back){
  if(!view)return;
  if(recording?.active){recording.index+=back?-1:1;inspectChunk();return}
- const failures=[...view.errors];
+ const failures=view.cuts.filter(cut=>view.errors.has(cut));
  if(back)failures.reverse();
  view.cut=failures.find(n=>back?n<view.cut:n>view.cut)??failures[0];paint();
 }
 $('lang').onclick=()=>{zh=!zh;language()};
 $('fixture').onchange=sample;
 $('reset').onclick=()=>{if($('fixture').value==='own')$('fixture').value='tokens';sample()};
-$('parser').onchange=()=>run(view?.cut);
+$('parser').onchange=()=>run();
 $('record-mode').onclick=()=>{
  if(!recording || recording.active)return;
  recording.active=true;run();
@@ -318,7 +347,7 @@ $('scan-mode').onclick=()=>{
  const {index,edge,cuts}=recording;
  recording.active=false;
  // Start on the inspected edge, then keep each mode's position independently.
- run(recording.scanCut??cuts[edge==='start'?index-1:index]??cuts[index]??cuts[index-1]);
+ run(scanCut??cuts[edge==='start'?index-1:index]??cuts[index]??cuts[index-1]);
 };
 for(const edge of ['start','end']){
  $(edge+'-edge').onclick=()=>{
@@ -335,6 +364,7 @@ function rawPosition(pos){
  return i;
 }
 function edit(start,end,insert){
+ extraCuts.clear();scanCut=null;
  raw=raw.slice(0,rawPosition(start))+insert+raw.slice(rawPosition(end));
  const wasRecorded=recording;
  recording=null;$('fixture').value='own';
@@ -364,6 +394,26 @@ $('range').oninput=e=>{
  if(recording?.active){recording.index=i;inspectChunk()}
  else{view.cut=view.cuts[i];paint()}
 };
+$('byte-number').onchange=e=>{
+ if(!view || recording?.active)return;
+ const field=e.target, cut=field.valueAsNumber;
+ if(!field.validity.valid || !Number.isSafeInteger(cut)){
+   field.value=view.cut;
+   $('byte-error').textContent=choose('Enter a whole byte offset from 1 to '+field.max+'.','请输入 1 至 '+field.max+' 之间的整数字节偏移量。');
+   return;
+ }
+ // Check just the requested split, including offsets outside the sample.
+ const {data,model,base,cuts,errors}=view;
+ const out=adapters[model](splitAt(data,cut));
+ if(!cuts.includes(cut)){
+   extraCuts.add(cut);
+   cuts.push(cut);cuts.sort((a,b)=>a-b);
+   if(difference(base,out))errors.add(cut);
+ }
+ view.cut=cut;
+ paint(out);
+};
+$('byte-number').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
 $('chunk-number').onchange=e=>{
  if(!view||!recording?.active)return;
  if(e.target.validity.valid && e.target.value)recording.index=e.target.valueAsNumber-1;
@@ -374,7 +424,7 @@ $('prev').onclick=()=>jump(true); $('next').onclick=()=>jump(false);
 $('ref').onclick=()=>{
  if(view.model==='buffered')$('parser').value=previous;
  else $('parser').value='buffered';
- run(view.cut);
+ run();
 };
 $('file').onclick=()=>$('upload').click();
 $('upload').onchange=async e=>{

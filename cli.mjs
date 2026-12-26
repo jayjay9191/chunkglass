@@ -66,7 +66,7 @@ function options(args) {
   return { demo, files, settings, json };
 }
 
-async function run({ demo, files, settings, replay }) {
+async function run({ demo, files, settings, replay, json }) {
   let input = Buffer.from(samples.tokens), parse = adapters.eager;
   const [adapter, fixture] = files;
   let source;
@@ -106,7 +106,9 @@ async function run({ demo, files, settings, replay }) {
       result.replay = source;
       delete result.cuts;
     }
-    return { ...result, failures: result.failures.map(({ cut, kind }) => ({ cut, kind })) };
+    // Keep the JSON contract stable. Human reports use the same event numbers as the browser.
+    if (json) result.failures = result.failures.map(({ cut, kind }) => ({ cut, kind }));
+    return result;
   } catch {
     return { error: 'Check failed. The whole input must produce a nonempty array of strings.' };
   }
@@ -129,6 +131,10 @@ function isolatedRun(config) {
   });
 }
 
+function describeFailure({ kind, index }) {
+  return index === undefined ? kind : kind + '  first difference at event ' + (index + 1);
+}
+
 function print(result, json) {
   process.exitCode = result.error ? 2 : result.failures.length ? 1 : 0;
   if (json) console.log(JSON.stringify(result));
@@ -144,14 +150,14 @@ function print(result, json) {
         count + ' recorded chunk' + (count===1?'':'s') + model);
       if (cuts.length && cuts.length <= 32)
         console.log('  --cuts ' + cuts.join(','));
-      for (const f of failures) console.log('  recorded  ' + f.kind);
+      for (const f of failures) console.log('  recorded  ' + describeFailure(f));
       return;
     }
     if (result.replay) console.log(`Replay  ${result.replay.model}, cut after byte ${result.replay.cut}`);
     const status = failures.length ? 'FAIL' : 'PASS';
     console.log(`${status}  ${bytes} bytes, ${events} events, ${singleCuts}/${bytes - 1} single cuts` +
       (bytewise ? ', bytewise' : ''));
-    for (const { cut, kind } of failures) console.log(`  --cut ${cut}  ${kind}`);
+    for (const failure of failures) console.log('  --cut ' + failure.cut + '  ' + describeFailure(failure));
   }
 }
 

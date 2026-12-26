@@ -49,9 +49,11 @@
 </div>
 <div id="empty" hidden></div>
 <div id="result">
-<div class="line legend"><div><strong id="cutname"></strong><span id="jump" hidden>
+<div class="line legend"><div><strong id="cutname"></strong><span id="byte-jump" hidden>
+<label data-i="byte" for="byte-number">Byte</label> <input id="byte-number" type="number" inputmode="numeric" min="1" required aria-describedby="byte-error"></span><span id="jump" hidden>
 <label data-i="chunk" for="chunk-number">Chunk</label> <input id="chunk-number" type="number" inputmode="numeric" min="1"> <b id="chunk-count"></b></span> <span id="total"></span></div>
 <div class="pager"><button id="prev" aria-label="Previous mismatch">←</button><button id="next"><span id="next-label" data-i="next">Next mismatch</span> →</button></div></div>
+<p id="byte-error" role="status"></p>
 <div class="scrub"><canvas id="rail" aria-hidden="true"></canvas><div id="pointer"></div><input type="range" min="0" id="range" aria-label="Split point"></div>
 <div id="axis" class="line axis"><span>0</span><span id="scale"></span><span id="end"></span></div>
 <div class="line" id="boundaries" hidden>

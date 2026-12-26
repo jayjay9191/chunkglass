@@ -83,7 +83,9 @@ Two more parser models decode UTF-8 independently per chunk or discard partial f
 
 The browser processes input locally. **Replay files include the entire stream including event text.** Redact secrets before testing. Use a file when exact line endings matter, as the clipboard can change them.
 
-Large inputs use a deterministic sample of cuts in the browser. The lists show up to 60 events near the first difference. Use the CLI for a larger sweep or your own adapter.
+**Go to an exact byte.** If the terminal reports `--cut 46  extra  first difference at event 3`, open the same fixture, choose the matching parser model and enter `46` in **Byte**. Press Enter to split after byte 46. The first two events agree. Row 3 is the first place where the outputs differ. Event numbers start at 1. If the event count matches but a payload changed, both lists scroll to the first differing character. The JSON summary stays unchanged.
+
+Large inputs use a deterministic sample of cuts in the browser. You can test a byte outside the sample. The browser keeps the selected cut when you rerun, change parser models or export a single-cut replay. Editing the stream resets added cuts. The lists show up to 60 events near the first difference. Use the CLI for a larger sweep or your own adapter.
 
 ## Run a browser failure in CI
 

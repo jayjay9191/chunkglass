@@ -51,6 +51,30 @@ test('demo reports reproducible failures and exits with 1', () => {
   assert.match(human.stdout, /--cut 22\s+extra/);
 });
 
+test('text reports the first differing event using the browser row number', () => {
+  const replay = cli('--replay', 'examples/repeated.json');
+  assert.equal(replay.status, 1);
+  assert.match(replay.stdout, /recorded\s+missing\s+first difference at event 2\b/);
+  assert.doesNotMatch(replay.stdout, /same|DONE/);
+  const sweep = cli('--demo');
+  assert.match(sweep.stdout, /--cut 46\s+extra\s+first difference at event 3\b/);
+  assert.match(sweep.stdout, /--cut bytewise\s+extra\s+first difference at event 2\b/);
+});
+
+test('an adapter error has no event position and JSON retains its original shape', t => {
+  const files = localFiles(t, `export default chunks => {
+    if (chunks.length > 2) throw Error('SECRET');
+    return [chunks.length === 2 ? 'SECRET' : 'private-fixture'];
+  };`);
+  const run = cli(...files, '--limit', '1');
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /--cut 7\s+changed\s+first difference at event 1\b/);
+  assert.match(run.stdout, /--cut bytewise\s+threw\n/);
+  assert.deepEqual(report(1, ...files, '--limit', '1').failures, [
+    { cut: 7, kind: 'changed' }, { cut: 'bytewise', kind: 'threw' },
+  ]);
+});
+
 test('packaged example keeps legitimate repeated tokens', () => {
   const r = report(0, 'examples/parser.mjs', 'examples/fixture.sse', '--limit', '3');
   assert.equal(r.events, 2);

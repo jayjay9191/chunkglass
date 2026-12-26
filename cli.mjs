@@ -3,7 +3,7 @@ import { fork } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { adapters, check, samples, readReplay, replayLimit } from './chunkglass.mjs';
+import { adapters, check, samples, readReplay, replayLimit, pairLimit } from './chunkglass.mjs';
 
 const help = `Usage
   chunkglass --demo [options]
@@ -12,6 +12,7 @@ const help = `Usage
 
   --cut N|bytewise   Replay only this split after N bytes or one byte at a time
   --cuts N,M,...     Replay one delivery split after those exact byte offsets
+  --pairs            Try every pair of cuts until a failure (3 to ${pairLimit} bytes)
   --limit N          Sample up to N single cuts (default 2048), plus bytewise
   --minimize         Try fewer boundaries for --cuts or a v2 replay (up to 96 extra calls)
   --json             Print one JSON report
@@ -36,6 +37,7 @@ function options(args) {
       break;
     }
     if (arg === '--demo' && !demo) demo = true;
+    else if (arg === '--pairs' && !Object.keys(settings).length) settings.pairs = true;
     else if (arg === '--json' && !json) json = true;
     else if (arg === '--minimize' && !minimize) minimize = true;
     else if (arg === '--replay' || arg === '--adapter') {
@@ -92,6 +94,8 @@ async function run({ demo, files, settings, replay, json, minimize }) {
       input = readFileSync(fixture);
     } catch { return { error: 'Cannot read the fixture.' }; }
   }
+  if (settings.pairs && (input.length < 3 || input.length > pairLimit))
+    return { error:'Pair search needs a fixture of 3 to ' + pairLimit + ' bytes.' };
   if (minimize) {
     if (!settings.cuts) return {error:'Use --minimize with --cuts or a version 2 recording.'};
     settings.minimize = true;
@@ -148,6 +152,16 @@ function print(result, json) {
   else if (result.error) console.error('Chunkglass: ' + result.error);
   else {
     const { bytes, events, singleCuts, bytewise, failures } = result;
+    if (result.pairs) {
+      const {tried,total} = result.pairs;
+      console.log((failures.length ? 'FAIL' : 'PASS') + '  ' + bytes + ' bytes, ' +
+        events + ' events, ' + tried + '/' + total + ' pairs of cuts');
+      for (const f of failures) {
+        const hint = Array.isArray(f.cut) ? '--cuts ' + f.cut.join(',') : f.cut;
+        console.log('  ' + hint + '  ' + describeFailure(f));
+      }
+      return;
+    }
     const cuts = result.replay?.cuts ?? result.cuts;
     if (cuts) {
       const count = cuts.length + 1;

@@ -29,6 +29,23 @@ node cli.mjs --replay examples/repeated.json --adapter examples/parser.mjs --jso
 
 第一条命令按录制的分块复现丢失，预期退出码为 1。第二条用[示例适配器](examples/parser.mjs)与该适配器一次读完的结果比较，预期退出码为 0。是否把末尾的 `[DONE]` 计入输出由解析器决定。
 
+## 自动找出会丢消息的三次读取方式
+
+所有单切点都通过，流里却仍会漏消息时，可以把短样本拆成三个非空块，逐一检查每一对切点。事先无须知道出错的位置。
+
+```sh
+node cli.mjs examples/dedupe.mjs examples/repeated.sse
+node cli.mjs --pairs examples/dedupe.mjs examples/repeated.sse
+node cli.mjs --cuts 23,46 examples/dedupe.mjs examples/repeated.sse
+node cli.mjs --pairs examples/parser.mjs examples/repeated.sse
+```
+
+第一条命令通过。第二条会在 1,711 种分法中试到第 1,068 种时发现第 2 条消息丢失，打印 `--cuts 23,46`。第三条直接复现这次错误。这两条命令的预期退出码都是 1。第四条换用正常的解析器，全部 1,711 种分法都通过。
+
+在 Node.js 中调用 `check(input, parse, { pairs: true })`。报告中的 `pairs.tried` 和 `pairs.total` 分别是已试次数与总数。失败时，`failures[0].cut` 给出两个字节偏移。如果整段读取已与指定的 `expected` 不符，报告会标注 `whole`，并跳过切点搜索。
+
+这个独立模式接受 3 到 1,024 字节的样本，遇到第一个差异就停止。全部通过时，除基准外还要调用解析器 `(n-1)(n-2)/2` 次，最多 522,753 次。请使用小型离线样本，每次调用都从新状态开始。通过只代表三次读取的所有分法都一致。两次读取仍用默认检查，录制文件仍用 `--replay`。
+
 ## 从七次读取精简到两次
 
 打开[录制分块示例](https://jayjay9191.github.io/chunkglass/?case=recorded)，点击「精简分块」。只保留第 22 字节后的切点，解析器仍然会把 Hello 输出两次。「导出精简复现」保存这两块，「还原录制」可恢复原来的七块。两份文件都包含完整响应，请先脱敏或使用模拟数据。

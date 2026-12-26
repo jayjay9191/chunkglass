@@ -29,6 +29,23 @@ node cli.mjs --replay examples/repeated.json --adapter examples/parser.mjs --jso
 
 The first command reproduces the missing event (exit 1). The second checks the [example parser](examples/parser.mjs) against its own whole-input output and passes (exit 0). Each parser decides whether to emit the final `[DONE]` marker.
 
+## Discover a three-read failure
+
+If the single cuts pass but a stream still loses data, try all ways to split a small fixture into three nonempty chunks. You don't need to know the offsets in advance.
+
+```sh
+node cli.mjs examples/dedupe.mjs examples/repeated.sse
+node cli.mjs --pairs examples/dedupe.mjs examples/repeated.sse
+node cli.mjs --cuts 23,46 examples/dedupe.mjs examples/repeated.sse
+node cli.mjs --pairs examples/parser.mjs examples/repeated.sse
+```
+
+The deliberately faulty adapter passes the first command. Pair search finds the missing second event on attempt 1,068 of 1,711 and prints `--cuts 23,46`. The next command replays exactly that delivery. Both failures exit with code 1. The example parser passes all 1,711 pairs.
+
+For Node.js, use `check(input, parse, { pairs: true })`. The report gives `pairs.tried` and `pairs.total`. A failing pair appears as two byte offsets in `failures[0].cut`. If the whole input already disagrees with an explicit `expected`, the report flags `whole` before trying any pairs.
+
+This separate mode accepts 3–1,024 bytes and stops at the first difference. A passing run takes `(n-1)(n-2)/2` parser calls after the baseline, up to 522,753. Use a small, offline fixture and a fresh parser each time. A pass covers three reads only. Use the default sweep for two reads and `--replay` for a recorded delivery.
+
 ## Reduce seven reads to two
 
 [Open the recorded chat](https://jayjay9191.github.io/chunkglass/?case=recorded) and choose **Reduce chunks**. The parser still emits Hello twice when the only break is after byte 22. **Export reduced replay** saves those two chunks. **Restore recording** brings back all seven. Both files contain the full response, so use redacted or synthetic data.

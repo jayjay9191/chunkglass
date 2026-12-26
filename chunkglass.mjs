@@ -240,13 +240,22 @@ async function reduceCuts(raw, parse, initial, baseline, target) {
 }
 
 
+// Pair search is quadratic. Bound the worst case at 522,753 deliveries.
+export const pairLimit = 1024;
+
 // User adapters may be asynchronous. We only retain offsets, never their output.
 export async function check(input, parse, options={}) {
   const {limit=2048,expected,cut:only,cuts:schedule} = options;
   const recordedTrial = schedule !== undefined;
+  if (options.pairs!==undefined && typeof options.pairs!=='boolean') throw new RangeError('Expected a boolean for pairs');
+  const pairs = options.pairs === true;
+  if (pairs && (only!==undefined || recordedTrial || options.limit!==undefined || options.bytewise!==undefined))
+    throw new RangeError('Use pair search on its own');
   if (options.minimize && !recordedTrial) throw new RangeError('Minimization needs recorded cuts');
   const raw=bytes(input);
   if (raw.length<2) throw new RangeError('Need at least two bytes');
+  if (pairs && (raw.length<3 || raw.length>pairLimit))
+    throw new RangeError('Pair search needs 3 to ' + pairLimit + ' bytes');
   if (raw.length>65536) throw new RangeError('Isolate a fixture of at most 65536 bytes');
   if (only!==undefined && only!=='bytewise' && (!Number.isSafeInteger(only) || only<1 || only>=raw.length))
     throw new RangeError('Cut outside stream');
@@ -254,9 +263,9 @@ export async function check(input, parse, options={}) {
       options.bytewise!==undefined || !validCuts(schedule,raw.length)))
     throw new RangeError('Use an increasing list of byte offsets without other cut options');
   const recordedCuts = recordedTrial ? schedule.slice() : null;
-  const cuts = recordedTrial || only==='bytewise' ? [] :
+  const cuts = pairs || recordedTrial || only==='bytewise' ? [] :
     only===undefined ? offsets(raw.length,limit) : [only];
-  const bytewise = !recordedTrial && (only===undefined ? options.bytewise!==false : only==='bytewise');
+  const bytewise = !pairs && !recordedTrial && (only===undefined ? options.bytewise!==false : only==='bytewise');
   const baseline=validate(await parse([raw.slice()]));
   const ref=expected===undefined ? baseline : validate(expected);
   if (!ref.length) throw new Error('No baseline events. Check the fixture and adapter.');
@@ -278,11 +287,24 @@ export async function check(input, parse, options={}) {
   }
   const first=difference(ref,baseline);
   if(first) failures.push({cut:'whole',...first});
+  let tried = 0;
+  if (pairs && !first) {
+    // Generate one delivery at a time. The first counterexample is replayable with --cuts.
+    search: for (let a=1; a<raw.length-1; a++) {
+      for (let b=a+1; b<raw.length; b++) {
+        const pair = [a,b];
+        await trial(splitAtCuts(raw,pair),pair);
+        tried++;
+        if (failures.length) break search;
+      }
+    }
+  }
   if (recordedTrial) await trial(splitAtCuts(raw,recordedCuts),'recorded');
   for (const cut of cuts) await trial(splitAt(raw,cut),cut);
   if (bytewise) await trial(Array.from(raw,b=>Uint8Array.of(b)),'bytewise');
   return {bytes:raw.length,events:ref.length,singleCuts:cuts.length,
     exhaustiveSingleCuts:cuts.length===raw.length-1,bytewise,failures,
+    ...(pairs ? {pairs:{tried,total:(raw.length-1)*(raw.length-2)/2}} : {}),
     ...(recordedTrial ? {cuts:recordedCuts} : {}),
     ...(minimized!==undefined ? {minimized} : {})};
 }

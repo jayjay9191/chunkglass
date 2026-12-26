@@ -31,3 +31,17 @@ jobs:
       - run: node cli.mjs --replay examples/byte-22.json --adapter examples/parser.mjs --json
       - run: node cli.mjs --replay examples/repeated.json --adapter examples/parser.mjs --json
       - run: node cli.mjs examples/parser.mjs examples/fixture.sse
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts --prefix integrations/eventsource-parser
+      - run: npm run check --prefix integrations/eventsource-parser
+      - run: node cli.mjs --replay examples/repeated.json --adapter integrations/eventsource-parser/adapter.mjs

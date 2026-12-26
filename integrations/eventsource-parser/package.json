@@ -1,0 +1,8 @@
+{
+  "name": "chunkglass-eventsource-parser-example",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12" },
+  "scripts": { "check": "node verify.mjs" },
+  "dependencies": { "eventsource-parser": "4.1.3" }
+}

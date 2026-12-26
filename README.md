@@ -100,6 +100,20 @@ Replace the example JSON with your export (up to 2 MiB). Saved outputs are ignor
 
 For an offline lab, download `chunkglass.html` from [Releases](https://github.com/jayjay9191/chunkglass/releases), or run `npm run offline` and open `dist/chunkglass.html`. No server, package install or API key is needed.
 
+## Try a third-party parser
+
+This optional [eventsource-parser](https://github.com/rexxars/eventsource-parser) example needs Node.js 22.12 or later. Run it from the repository root. Only the example installs a dependency.
+
+```sh
+npm ci --ignore-scripts --prefix integrations/eventsource-parser
+npm run check --prefix integrations/eventsource-parser
+node cli.mjs --replay examples/repeated.json --adapter integrations/eventsource-parser/adapter.mjs
+```
+
+The [adapter](integrations/eventsource-parser/adapter.mjs) preserves both messages and the final marker when the stream arrives in three reads. Replace the JSON path with your own export. It compares each SSE data payload, including duplicates and `[DONE]`. The separate check verifies the actual messages across 130 byte boundaries in a multilingual CRLF stream.
+
+Keep the same UTF-8 decoder across reads. Decoding each chunk independently can corrupt a character before the parser even sees it.
+
 ## Check your parser
 
 ```sh

@@ -100,6 +100,20 @@ node cli.mjs --replay examples/byte-22.json --adapter examples/parser.mjs --json
 
 要在断网环境中测试，可从[发行页](https://github.com/jayjay9191/chunkglass/releases)下载 `chunkglass.html`，或在本地运行 `npm run offline`，双击打开 `dist/chunkglass.html`。不需要服务器、第三方依赖或 API 密钥。
 
+## 试用第三方解析器
+
+仓库提供了 [eventsource-parser](https://github.com/rexxars/eventsource-parser) 的可选示例。需要 Node.js 22.12 或更高版本。在仓库根目录运行以下命令，依赖只安装到示例目录。
+
+```sh
+npm ci --ignore-scripts --prefix integrations/eventsource-parser
+npm run check --prefix integrations/eventsource-parser
+node cli.mjs --replay examples/repeated.json --adapter integrations/eventsource-parser/adapter.mjs
+```
+
+[适配器](integrations/eventsource-parser/adapter.mjs) 能保留两条重复消息和末尾的 `[DONE]`。将 JSON 路径换成自己导出的文件，就能逐条比对 SSE 数据。独立检查还会在一段采用 CRLF 换行的多语言样本上，验证全部 130 个切点是否都输出预期内容。
+
+要在多次读取间使用同一个 UTF-8 解码器，并保留解码状态。若每块独立解码，一个汉字被切开时，文本在送到解析器之前就可能已经损坏。
+
 ## 检查自己的解析器
 
 ```sh

@@ -64,8 +64,10 @@
 <p data-i="how">Run Node 20+ in a terminal. The demo intentionally fails so you can see the breaking offsets.</p>
 <pre>git clone https://github.com/jayjay9191/chunkglass
 cd chunkglass
-node cli.mjs --demo
-node cli.mjs examples/parser.mjs examples/fixture.sse</pre>
+node cli.mjs --demo</pre>
+<p data-i="replayHint">Run these in the repository. Replace the example filename with your exported JSON to test the same cut with a local parser.</p>
+<pre>node cli.mjs --replay examples/byte-22.json
+node cli.mjs --replay examples/byte-22.json --adapter examples/parser.mjs</pre>
 <p data-i="how2">Replace the example with your own trusted local adapter. It receives Uint8Array[] and returns string[] or a promise. Start with fresh state on each call.</p>
 <p><a href="https://github.com/jayjay9191/chunkglass#readme" data-i="docs">Read the guide ↗</a></p>
 </dialog>

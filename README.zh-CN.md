@@ -2,7 +2,7 @@
 
 定位让流式解析器重复输出、漏掉事件或产生乱码的字节切分位置。
 
-[打开交互演示](https://jayjay9191.github.io/chunkglass/) · [English](README.md)
+[打开交互演示](https://jayjay9191.github.io/chunkglass/) · [离线版下载](https://github.com/jayjay9191/chunkglass/releases) · [English](README.md)
 
 [拆开一个汉字](https://jayjay9191.github.io/chunkglass/?case=utf8) · [丢失半条消息](https://jayjay9191.github.io/chunkglass/?case=multi) · [重复统计用量](https://jayjay9191.github.io/chunkglass/?case=usage)
 
@@ -34,6 +34,21 @@ FAIL  62 bytes, 3 events, 1/61 single cuts
 浏览器在本机处理输入。**复现文件包含完整的输入和输出，请先脱敏。** 如果要保留精确的换行符，请打开原始文件，剪贴板可能会改变换行符。
 
 对于较大的样本，浏览器按固定规则抽取部分切点。每列最多显示第一处差异附近的 60 条事件，导出时保留全部事件。要检查更多切点或接入自己的解析器，请使用命令行。
+
+## 用命令行复测网页发现的问题
+
+网页导出的 JSON 可直接交给 Node.js。先用仓库自带的[第 22 字节样本](examples/byte-22.json)试一次。
+
+```sh
+node cli.mjs --replay examples/byte-22.json
+node cli.mjs --replay examples/byte-22.json --adapter examples/parser.mjs --json
+```
+
+第一条命令用网页中的解析模型复现多输出一条事件的故障，预期退出码为 1。第二条命令在完全相同的输入和切点上运行[示例解析器](examples/parser.mjs)，预期退出码为 0。对照基准是该解析器一次读完整段时的输出。这里仅复测一个切点，完整扫描仍使用原始文件。
+
+把示例文件换成网页导出的 JSON，大小上限为 2 MiB。复测时重新解析数据，忽略文件里保存的输出。只有命令行明确指定的 `--adapter` 才会加载本地模块，请只使用可信文件。网页复现文件含原文，CLI 的 `--json` 是不含原文的摘要，不能用来回导网页。
+
+要在断网环境中测试，可从[发行页](https://github.com/jayjay9191/chunkglass/releases)下载 `chunkglass.html`，或在本地运行 `npm run offline`，双击打开 `dist/chunkglass.html`。不需要服务器、第三方依赖或 API 密钥。
 
 ## 检查自己的解析器
 

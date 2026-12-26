@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "model": "eager",
+  "cut": 22,
+  "stream": "data: {\"text\":\"Hello\"}\n\ndata: {\"text\":\" 🐋\"}\n\ndata: [DONE]\n\n",
+  "bytes": 62,
+  "whole": [
+    "{\"text\":\"Hello\"}",
+    "{\"text\":\" 🐋\"}",
+    "[DONE]"
+  ],
+  "split": [
+    "{\"text\":\"Hello\"}",
+    "{\"text\":\"Hello\"}",
+    "{\"text\":\" 🐋\"}",
+    "[DONE]"
+  ]
+}

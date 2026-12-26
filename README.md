@@ -2,7 +2,7 @@
 
 Find the byte boundary that makes a streaming parser duplicate, drop, or corrupt an event.
 
-[Open the interactive demo](https://jayjay9191.github.io/chunkglass/) · [简体中文](README.zh-CN.md)
+[Open the interactive demo](https://jayjay9191.github.io/chunkglass/) · [Offline HTML](https://github.com/jayjay9191/chunkglass/releases) · [简体中文](README.zh-CN.md)
 
 [Split a UTF-8 character](https://jayjay9191.github.io/chunkglass/?case=utf8) · [Lose a line](https://jayjay9191.github.io/chunkglass/?case=multi) · [Double-count usage](https://jayjay9191.github.io/chunkglass/?case=usage)
 
@@ -34,6 +34,21 @@ The other two parser models decode UTF-8 independently per chunk or discard part
 The browser processes input locally. **Replay files include the entire stream and event text.** Redact secrets before testing. Use a file when exact line endings matter, as the clipboard can change them.
 
 Large inputs use a deterministic sample of cuts in the browser. The lists show up to 60 events near the first difference and exports include all events. Use the CLI for a larger sweep or your own adapter.
+
+## Run a browser failure in CI
+
+Export a replay from the browser and use it with Node.js. Try the checked-in [byte 22 replay](examples/byte-22.json) first.
+
+```sh
+node cli.mjs --replay examples/byte-22.json
+node cli.mjs --replay examples/byte-22.json --adapter examples/parser.mjs --json
+```
+
+The first command reproduces the extra event with the browser model (exit 1). The second one feeds identical bytes to the [example parser](examples/parser.mjs) and passes (exit 0). It compares that parser's two-packet result with **its own** whole-input result. It checks just this cut. Use a fixture for a full sweep.
+
+Replace the example JSON with your export (up to 2 MiB). Saved outputs are ignored. Only an explicit `--adapter` on the command line can load a local module. Keep your inputs private and use only trusted adapters. The CLI's `--json` output is a summary without the stream. It cannot be used as a browser replay.
+
+For an offline lab, download `chunkglass.html` from [Releases](https://github.com/jayjay9191/chunkglass/releases), or run `npm run offline` and open `dist/chunkglass.html`. No server, package install or API key is needed.
 
 ## Check your parser
 

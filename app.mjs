@@ -1,7 +1,8 @@
-import { adapters, bytes, samples, difference, splitAt, offsets } from './chunkglass.mjs';
+import { adapters, bytes, samples, difference, splitAt, offsets, readReplay, replayLimit } from './chunkglass.mjs';
 
 const $ = id => document.getElementById(id);
 const ui = {
+ replayHint:'在仓库根目录运行以下命令。把示例文件名换成网页导出的 JSON 文件，即可在相同切点复测。',
  guide:'命令行指南', tag:'流式数据切分实验室', heading:'哪一个字节让解析出错？',
  intro:'拖动分割线，对比整段接收与分两次接收时的事件。', stream:'输入流',case:'测试样本',
  tokens:'对话片段',utf8:'多语言文本',usage:'用量记录 · CRLF',multi:'多行事件',own:'自定义输入',
@@ -216,19 +217,16 @@ $('upload').onchange=async e=>{
  const replay=/\.json$/i.test(file.name);
  const request=++job;
  try{
-  if(file.size>(replay?2*1024*1024:65536))throw new Error();
-  const text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await file.arrayBuffer());
+  if(file.size>(replay?replayLimit:65536))throw new Error();
+  const data=new Uint8Array(await file.arrayBuffer());
   if(request!==job)return;
-  let stream=text,offset=null;
+  let stream,offset=null;
   if(replay){
-   const report=JSON.parse(text);
-   if(report?.version!==1 || typeof report.stream!=='string' ||
-     typeof report.model!=='string' || !Object.hasOwn(adapters,report.model) ||
-     !Number.isSafeInteger(report.cut) || report.cut<1 ||
-     report.bytes!==bytes(report.stream).length || report.bytes>65536 ||
-     report.cut>=report.bytes)throw new Error();
-   $('parser').value=report.model;
-   stream=report.stream;offset=report.cut;
+   const saved=readReplay(data);
+   $('parser').value=saved.model;
+   stream=saved.stream;offset=saved.cut;
+  }else{
+   stream=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(data);
   }
   $('fixture').value='own';use(stream);run(offset);
  }catch{

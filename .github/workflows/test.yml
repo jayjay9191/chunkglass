@@ -27,4 +27,6 @@ jobs:
           package-manager-cache: false
       - run: node --check app.mjs
       - run: node --test
+      - run: npm run offline
+      - run: node cli.mjs --replay examples/byte-22.json --adapter examples/parser.mjs --json
       - run: node cli.mjs examples/parser.mjs examples/fixture.sse

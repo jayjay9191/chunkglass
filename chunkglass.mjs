@@ -86,6 +86,21 @@ export const adapters = {
   },
 };
 
+// Version 1 browser replays are data. Never take output, module paths or code from a report.
+export const replayLimit = 2 * 1024 * 1024;
+export function readReplay(buffer) {
+  if (!(buffer instanceof Uint8Array) || buffer.byteLength > replayLimit)
+    throw new RangeError('Expected up to 2 MiB of replay data');
+  const report = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(buffer));
+  const {version,stream,model,cut,bytes:size} = report ?? {};
+  if (version !== 1 || typeof stream !== 'string' || typeof model !== 'string' ||
+      !Object.hasOwn(adapters,model) || !Number.isSafeInteger(cut) || cut < 1 ||
+      !Number.isSafeInteger(size) || size <= cut || size > 65536 ||
+      stream.length > size || bytes(stream).length !== size || /[\uD800-\uDFFF]/u.test(stream))
+    throw new TypeError('Invalid Chunkglass replay');
+  return {stream,model,cut};
+}
+
 export function offsets(length, limit = 2048) {
   if (!Number.isSafeInteger(limit) || limit < 1) throw new RangeError('Invalid cut limit');
   const count = Math.min(length-1,limit);

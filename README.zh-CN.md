@@ -4,6 +4,8 @@
 
 [打开交互演示](https://jayjay9191.github.io/chunkglass/) · [English](README.md)
 
+[拆开一个汉字](https://jayjay9191.github.io/chunkglass/?case=utf8) · [丢失半条消息](https://jayjay9191.github.io/chunkglass/?case=multi) · [重复统计用量](https://jayjay9191.github.io/chunkglass/?case=usage)
+
 [![在第 22 字节切分后，提前解析的事件从三条变为四条](assets/preview-cn.png)](https://jayjay9191.github.io/chunkglass/)
 
 假设服务端推送事件（SSE）客户端先收到 `data: {"text":"Hello"}`，下一次读取才收到分隔事件的空行。读完第 22 个字节，JSON 已经完整。如果客户端立即输出内容，又把这段尚未结束的事件留在缓冲区，空行到达时就会再输出一次“Hello”。

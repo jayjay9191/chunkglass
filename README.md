@@ -4,6 +4,8 @@ Find the byte boundary that makes a streaming parser duplicate, drop, or corrupt
 
 [Open the interactive demo](https://jayjay9191.github.io/chunkglass/) · [简体中文](README.zh-CN.md)
 
+[Split a UTF-8 character](https://jayjay9191.github.io/chunkglass/?case=utf8) · [Lose a line](https://jayjay9191.github.io/chunkglass/?case=multi) · [Double-count usage](https://jayjay9191.github.io/chunkglass/?case=usage)
+
 [![Byte 22 produces four events instead of three in the early JSON parser](assets/preview.png)](https://jayjay9191.github.io/chunkglass/)
 
 Imagine a Server-Sent Events (SSE) client that receives `data: {"text":"Hello"}` in one read and the blank line in the next. The JSON is already valid after byte 22. If the client emits it immediately and keeps the unfinished frame, it emits “Hello” again when the blank line arrives.

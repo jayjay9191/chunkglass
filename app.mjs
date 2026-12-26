@@ -248,4 +248,7 @@ $('export').onclick=()=>{
 document.querySelectorAll('.guide').forEach(b=>b.onclick=()=>$('help').showModal());
 $('close').onclick=()=>$('help').close();
 window.addEventListener('resize',drawRail);
+// Only built-in fixtures can be selected by a shared URL.
+const preset=new URLSearchParams(location.search).get('case');
+if(Object.hasOwn(samples,preset))$('fixture').value=preset;
 language();sample();

@@ -1,6 +1,6 @@
 {
   "name": "chunkglass",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Check whether a streaming parser depends on where its input bytes are split.",
   "private": true,
   "type": "module",

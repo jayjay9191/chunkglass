@@ -27,6 +27,21 @@ node cli.mjs --replay examples/repeated.json --adapter examples/parser.mjs --jso
 
 The first command reproduces the missing event (exit 1). The second checks the [example parser](examples/parser.mjs) against its own whole-input output and passes (exit 0). Each parser decides whether to emit the final `[DONE]` marker.
 
+## Reduce seven reads to two
+
+[Open the recorded chat](https://jayjay9191.github.io/chunkglass/?case=recorded) and choose **Reduce chunks**. The parser still emits Hello twice when the only break is after byte 22. **Export reduced replay** saves those two chunks. **Restore recording** brings back all seven. Both files contain the full response, so use redacted or synthetic data.
+
+```sh
+node cli.mjs --replay examples/recorded.json --minimize
+node cli.mjs --demo --cuts 22
+```
+
+Both commands reproduce the extra event at position 2 and exit with code 1. Add `--adapter trusted.mjs` to the first command to try your own deterministic parser with fresh state on every call. For a local fixture use `--minimize --cuts 8,22,23,24,44,45` with the adapter and fixture paths.
+
+The reducer removes only chunk boundaries. It replays the original bytes and keeps a change only if the **entire sequence of output strings** still matches the failing run. It rechecks the baseline and both deliveries before reporting a result. Equal outputs can still have different causes.
+
+In Node, call `check(input, parse, { cuts, minimize: true })`. The original report stays intact. With this option, a reproducible output difference adds `minimized` with `cuts`, `trials` and `complete` to the report and CLI JSON. A failed confirmation returns `minimized: null`. Passing runs, exceptions and invalid adapter outputs have no reduction. The search uses up to 96 additional parser calls, fewer for very large recordings. When `complete` is true, no single remaining boundary can be removed on its own. A different combination could be smaller.
+
 ## Record a response
 
 Pass a finite, unread Fetch response body to `capture`. This example uses synthetic data and makes no network requests. Run it as an ES module in the repository root.

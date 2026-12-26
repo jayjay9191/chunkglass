@@ -1,4 +1,4 @@
-import { adapters, bytes, samples, recorded, repeated, difference, splitAt, splitAtCuts, offsets, readReplay, replayLimit } from './chunkglass.mjs';
+import { check, adapters, bytes, samples, recorded, repeated, difference, splitAt, splitAtCuts, offsets, readReplay, replayLimit } from './chunkglass.mjs';
 
 const $ = id => document.getElementById(id);
 const ui = {
@@ -255,6 +255,7 @@ function paint(selectedOutput){
  $('byte-error').textContent='';
  $('axis').hidden=$('pointer').hidden=replaying;
  $('boundaries').hidden=!replaying;
+ showReduction(delta);
  $('range').max=n-1;$('range').disabled=n===1;
  // Map the native slider hit areas onto the equal-width canvas cells.
  $('range').style.setProperty('--cell',replaying?100/n+'%':'1px');
@@ -263,6 +264,7 @@ function paint(selectedOutput){
  $('range').setAttribute('aria-label',replaying?choose('Inspect chunk','查看分块'):choose('Split point','字节切点'));
  $('export-label').textContent=replaying?choose('Export recording','导出录制分块'):
    recording?choose('Export single cut','导出单切点'):choose('Export replay',ui.export);
+ if(replaying && recording.original)$('export-label').textContent=choose('Export reduced replay','导出精简复现');
  if(replaying){
    stat.className=delta?'':'ok';
    stat.textContent=delta?choose('Events differ','输出不同'):choose('Same events','输出一致');
@@ -327,6 +329,60 @@ function paint(selectedOutput){
  events('actual',out,delta && delta.kind!=='missing'?focus:-1,focus,changedAt);
  $('ref').textContent=model==='buffered'?choose('Restore parser','恢复原解析器'):choose('Try buffered parser','改用完整缓冲');
 }
+function showReduction(delta){
+ const bar=$('reduction'), button=$('reduce'), info=$('reduction-info');
+ const original=recording?.original;
+ bar.hidden=!recording?.active || (!original && (!delta || recording.cuts.length<2));
+ if(bar.hidden)return;
+ button.disabled=!!view.reducing || !!view.reductionNote;
+ if(original){
+   const before=original.cuts.length+1, after=recording.cuts.length+1;
+   button.textContent=choose('Restore recording','还原录制');
+   info.textContent=choose(before+' → '+after+' chunks · Same bytes',before+' → '+after+' 块 · 字节内容不变');
+   if(!recording.complete)info.textContent+=choose(' · Search limit reached',' · 已达搜索上限');
+ }else{
+   button.textContent=view.reducing?choose('Reducing…','精简中…'):choose('Reduce chunks','精简分块');
+   info.textContent=view.reductionNote?choose(...view.reductionNote):
+     choose('Keep the same output with fewer reads.','保留同样的错误输出，尝试减少读取次数。');
+ }
+}
+$('reduce').onclick=async()=>{
+ if(!recording?.active||!view||view.reducing)return;
+ if(recording.original){
+   recording=recording.original;
+   run();return;
+ }
+ const seq=job, current=view, {data,model}=view;
+ current.reducing=true;
+ showReduction(true);
+ let start=performance.now();
+ const parse=async parts=>{
+   if(performance.now()-start>12){
+     await new Promise(resolve=>setTimeout(resolve,0));
+     start=performance.now();
+   }
+   if(job!==seq)throw new Error('Recording changed');
+   return adapters[model](parts);
+ };
+ try{
+   const {minimized}=await check(data,parse,{cuts:recording.cuts,minimize:true});
+   if(job!==seq)return;
+   if(!minimized)throw new Error('Unstable result');
+   if(minimized.cuts.length<recording.cuts.length){
+     recording={original:recording,complete:minimized.complete,cuts:minimized.cuts,active:true,index:0,edge:'end'};
+     run();return;
+   }
+   current.reductionNote=minimized.complete?
+     ['Every remaining boundary matters.','每个剩余切点都影响输出。']:
+     ['Search limit reached. No cuts removed.','已达搜索上限，未移除切点。'];
+ }catch{
+   current.reductionNote=['Could not confirm a smaller replay.','未能验证更短的复现。'];
+ }finally{
+   current.reducing=false;
+   if(job===seq && view===current)showReduction(true);
+ }
+};
+
 function jump(back){
  if(!view)return;
  if(recording?.active){recording.index+=back?-1:1;inspectChunk();return}

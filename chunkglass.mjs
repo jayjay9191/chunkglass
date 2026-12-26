@@ -200,10 +200,51 @@ export function difference(expected, actual) {
   return null;
 }
 
+// Remove boundaries, never bytes. An equally long list with a different
+// payload is not the same failure. Keep parser inputs isolated on every run.
+async function reduceCuts(raw, parse, initial, baseline, target) {
+  let cuts = initial.slice(), trials = 0, work = 0, complete = false;
+  async function matches(candidate, expected) {
+    trials++;
+    work += candidate.length + 1;
+    const parts = splitAtCuts(raw,candidate);
+    try {
+      return !difference(expected,validate(await parse(parts)));
+    } catch {
+      return false;
+    }
+  }
+  // Try removing large groups first, then individual cuts. Restart after
+  // every success because two neighboring chunks now form a different read.
+  let groups = 2;
+  search: while (cuts.length > 1) {
+    const width = Math.ceil(cuts.length/groups);
+    for (let end = cuts.length; end > 0;) {
+      // Reserve three calls to verify both original runs and the result.
+      if (trials >= 93 || work >= 400000) break search;
+      const start = Math.floor((end-1)/width)*width;
+      const candidate = cuts.slice(0,start).concat(cuts.slice(end));
+      if (await matches(candidate,target)) {
+        cuts = candidate;
+        groups = Math.max(2,groups-1);
+        continue search;
+      }
+      end = start;
+    }
+    if (width === 1) { complete = true; break; }
+    groups = Math.min(cuts.length,groups*2);
+  }
+  if (!await matches([],baseline) || !await matches(initial,target) ||
+      !await matches(cuts,target)) return null;
+  return {cuts,trials,complete:complete || cuts.length===1};
+}
+
+
 // User adapters may be asynchronous. We only retain offsets, never their output.
 export async function check(input, parse, options={}) {
   const {limit=2048,expected,cut:only,cuts:schedule} = options;
   const recordedTrial = schedule !== undefined;
+  if (options.minimize && !recordedTrial) throw new RangeError('Minimization needs recorded cuts');
   const raw=bytes(input);
   if (raw.length<2) throw new RangeError('Need at least two bytes');
   if (raw.length>65536) throw new RangeError('Isolate a fixture of at most 65536 bytes');
@@ -220,6 +261,7 @@ export async function check(input, parse, options={}) {
   const ref=expected===undefined ? baseline : validate(expected);
   if (!ref.length) throw new Error('No baseline events. Check the fixture and adapter.');
   const failures=[];
+  let minimized;
   async function trial(parts,cut) {
     let result;
     try { result=await parse(parts); }
@@ -228,7 +270,11 @@ export async function check(input, parse, options={}) {
     try { actual=validate(result); }
     catch { failures.push({cut,kind:'invalid'}); return; }
     const diff=difference(ref,actual);
-    if(diff) failures.push({cut,...diff});
+    if(diff) {
+      failures.push({cut,...diff});
+      if (options.minimize && !first && recordedCuts.length)
+        minimized = await reduceCuts(raw,parse,recordedCuts,baseline,actual);
+    }
   }
   const first=difference(ref,baseline);
   if(first) failures.push({cut:'whole',...first});
@@ -237,5 +283,6 @@ export async function check(input, parse, options={}) {
   if (bytewise) await trial(Array.from(raw,b=>Uint8Array.of(b)),'bytewise');
   return {bytes:raw.length,events:ref.length,singleCuts:cuts.length,
     exhaustiveSingleCuts:cuts.length===raw.length-1,bytewise,failures,
-    ...(recordedTrial ? {cuts:recordedCuts} : {})};
+    ...(recordedTrial ? {cuts:recordedCuts} : {}),
+    ...(minimized!==undefined ? {minimized} : {})};
 }

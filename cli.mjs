@@ -7,12 +7,13 @@ import { adapters, check, samples, readReplay, replayLimit } from './chunkglass.
 
 const help = `Usage
   chunkglass --demo [options]
-  chunkglass --replay file.json [--adapter trusted.mjs] [--json]
+  chunkglass --replay file.json [--adapter trusted.mjs] [--minimize] [--json]
   chunkglass [options] adapter.mjs fixture.sse
 
   --cut N|bytewise   Replay only this split after N bytes or one byte at a time
   --cuts N,M,...     Replay one delivery split after those exact byte offsets
   --limit N          Sample up to N single cuts (default 2048), plus bytewise
+  --minimize         Try fewer boundaries for --cuts or a v2 replay (up to 96 extra calls)
   --json             Print one JSON report
   --help             Show this help
 
@@ -27,7 +28,7 @@ Exit codes: 0 passed, 1 differences (expected for --demo), 2 cannot check.`;
 
 function options(args) {
   const files = [], settings = {};
-  let demo = false, json = false, replay, adapter;
+  let demo = false, json = false, minimize = false, replay, adapter;
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--') {
@@ -36,6 +37,7 @@ function options(args) {
     }
     if (arg === '--demo' && !demo) demo = true;
     else if (arg === '--json' && !json) json = true;
+    else if (arg === '--minimize' && !minimize) minimize = true;
     else if (arg === '--replay' || arg === '--adapter') {
       const value = args[++i];
       if (!value || value.startsWith('-')) return;
@@ -58,15 +60,16 @@ function options(args) {
     } else if (!arg || arg.startsWith('-')) return;
     else files.push(arg);
   }
+  if (minimize && !replay && !settings.cuts) return;
   if (replay) {
     if (demo || files.length || Object.keys(settings).length) return;
-    return {demo, files:adapter ? [adapter] : [], settings, json, replay};
+    return {demo, files:adapter ? [adapter] : [], settings, json, replay, minimize};
   }
   if (adapter || files.length !== (demo ? 0 : 2)) return;
-  return { demo, files, settings, json };
+  return { demo, files, settings, json, minimize };
 }
 
-async function run({ demo, files, settings, replay, json }) {
+async function run({ demo, files, settings, replay, json, minimize }) {
   let input = Buffer.from(samples.tokens), parse = adapters.eager;
   const [adapter, fixture] = files;
   let source;
@@ -88,6 +91,10 @@ async function run({ demo, files, settings, replay, json }) {
       }
       input = readFileSync(fixture);
     } catch { return { error: 'Cannot read the fixture.' }; }
+  }
+  if (minimize) {
+    if (!settings.cuts) return {error:'Use --minimize with --cuts or a version 2 recording.'};
+    settings.minimize = true;
   }
   if (settings.cuts?.at(-1) >= input.length ||
       (typeof settings.cut === 'number' && settings.cut >= input.length)) {
@@ -151,6 +158,13 @@ function print(result, json) {
       if (cuts.length && cuts.length <= 32)
         console.log('  --cuts ' + cuts.join(','));
       for (const f of failures) console.log('  recorded  ' + describeFailure(f));
+      if (result.minimized === null) console.log('  Output changed on retry. No reduced replay.');
+      if (result.minimized) {
+        const {cuts:kept, complete} = result.minimized;
+        const hint = kept.length <= 32 ? '  --cuts ' + kept.join(',') : '  See --json for offsets';
+        console.log('  ' + count + ' → ' + (kept.length+1) + ' chunks' + hint);
+        if (!complete) console.log('  Reached the search limit. More cuts may be removable.');
+      }
       return;
     }
     if (result.replay) console.log(`Replay  ${result.replay.model}, cut after byte ${result.replay.cut}`);

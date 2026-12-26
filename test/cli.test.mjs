@@ -135,3 +135,18 @@ test('rejects invalid arguments, missing files and out-of-range fixtures', t => 
     localFiles(t, 'export default () => ["ok"]', Buffer.alloc(65537)),
   ]) assert.equal(typeof report(2, ...args).error, 'string');
 });
+
+test('minimize reports reusable recorded offsets without exposing events',t=>{
+  const replay=report(1,'--minimize','--replay','examples/recorded.json');
+  assert.deepEqual(replay.replay.cuts,[8,22,23,24,44,45]);
+  assert.deepEqual(replay.minimized.cuts,[22]);
+  const saved=cli('--replay','examples/recorded.json','--minimize');
+  assert.match(saved.stdout,/7 .*2 chunks.*--cuts 22\b/);
+  assert.doesNotMatch(saved.stdout,/Hello|DONE/);
+  const files=localFiles(t,"export default chunks=>[chunks.some(c=>c.length===3)?'SECRET':'private-fixture']");
+  const reduced=report(1,'--cuts','3,4,5','--minimize',...files);
+  assert.deepEqual(reduced.minimized.cuts,[3]);
+  assert.equal(report(0,'--minimize','--replay','examples/recorded.json','--adapter','examples/parser.mjs').minimized,undefined);
+  for(const args of [['--demo'],['--demo','--cut','22'],['--replay','examples/byte-22.json'],
+    ['--demo','--cuts','22','--minimize']]) assert.equal(cli('--minimize',...args).status,2);
+});

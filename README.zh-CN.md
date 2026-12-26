@@ -27,6 +27,21 @@ node cli.mjs --replay examples/repeated.json --adapter examples/parser.mjs --jso
 
 第一条命令按录制的分块复现丢失，预期退出码为 1。第二条用[示例适配器](examples/parser.mjs)与该适配器一次读完的结果比较，预期退出码为 0。是否把末尾的 `[DONE]` 计入输出由解析器决定。
 
+## 从七次读取精简到两次
+
+打开[录制分块示例](https://jayjay9191.github.io/chunkglass/?case=recorded)，点击「精简分块」。只保留第 22 字节后的切点，解析器仍然会把 Hello 输出两次。「导出精简复现」保存这两块，「还原录制」可恢复原来的七块。两份文件都包含完整响应，请先脱敏或使用模拟数据。
+
+```sh
+node cli.mjs --replay examples/recorded.json --minimize
+node cli.mjs --demo --cuts 22
+```
+
+两个命令都能复现第 2 条事件重复的问题，退出码为 1。要测试自己的解析器，给第一条命令加上 `--adapter trusted.mjs`。每次调用都要从新状态开始，相同输入应得到相同结果。也可以在本地适配器和样本路径前加上 `--minimize --cuts 8,22,23,24,44,45`。
+
+精简只移除分块边界，所有字节保持原样。只有错误输出的**整组事件逐条完全相同**，才会接受这次精简。最后还会重新验证整段输入、原始录制和精简录制。相同的错误输出仍可能来自不同原因。
+
+Node.js 接口为 `check(input, parse, { cuts, minimize: true })`。原始检查报告保留。启用此选项后，如果输出差异可复现，报告与 CLI JSON 会增加 `minimized` 字段，包含切点 `cuts`、额外调用次数 `trials` 和搜索是否完成 `complete`。复验不一致时返回 `minimized: null`。测试通过、抛错或返回格式错误时不做精简。最多额外调用解析器 96 次，超大录制会提前停止。搜索完成表示单独移除任何剩余切点都会改变输出，其他组合仍有可能更短。
+
 ## 录制一次响应
 
 把一次有限、尚未读取的 Fetch 响应体传给 `capture`。下面的示例使用合成数据，不发起网络请求。可以在仓库根目录作为 ES 模块运行。

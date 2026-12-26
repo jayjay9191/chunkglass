@@ -1,0 +1,14 @@
+{
+  "name": "chunkglass",
+  "version": "0.1.0",
+  "description": "Check whether a streaming parser depends on where its input bytes are split.",
+  "private": true,
+  "type": "module",
+  "bin": { "chunkglass": "./cli.mjs" },
+  "exports": "./chunkglass.mjs",
+  "files": ["cli.mjs", "chunkglass.mjs", "examples"],
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": { "node": ">=20" }
+}

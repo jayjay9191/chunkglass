@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>How did 6 tokens turn into 18? · SSE · Chunkglass</title>
+<meta name="description" content="Explore the four byte boundaries that duplicated text in a real SSE client, then see why bytewise reads tripled the recorded usage.">
+<link rel="canonical" href="https://jayjay9191.github.io/chunkglass/case/">
+<link rel="alternate" hreflang="en" href="https://jayjay9191.github.io/chunkglass/case/">
+<link rel="alternate" hreflang="zh-CN" href="https://jayjay9191.github.io/chunkglass/case/zh.html">
+<meta property="og:type" content="article">
+<meta property="og:title" content="How did 6 tokens turn into 18? · Chunkglass">
+<meta property="og:description" content="Explore the four byte boundaries that duplicated text in a real SSE client, then see why bytewise reads tripled the recorded usage.">
+<meta property="og:url" content="https://jayjay9191.github.io/chunkglass/case/">
+<meta property="og:image" content="https://jayjay9191.github.io/chunkglass/case/en.png">
+<meta property="og:image:alt" content="Bytewise reads recorded 18 tokens before the fix and 6 afterward.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="case.css">
+</head>
+<body>
+<header><nav class="wrap">
+<a class="brand" href="../"><img src="../mark.svg" alt="" width="31" height="32">Chunkglass</a>
+<div class="links"><a id="locale" lang="zh-CN" href="zh.html">中文</a><a href="https://github.com/jayjay9191/chunkglass">GitHub ↗</a></div>
+</nav></header>
+<main class="wrap">
+<div class="intro">
+<div class="eyebrow">SSE / CLIENT REGRESSION</div>
+<h1>How did 6 tokens turn into 18?</h1>
+<p>One 174-byte stream. Two messages report 3 tokens each. Change how the bytes arrive and compare what the client records.</p>
+</div>
+<section class="experiment" aria-labelledby="experiment-title">
+<div class="top"><h2 id="experiment-title">Delivery</h2>
+<div class="modes" role="group" aria-labelledby="experiment-title" hidden>
+<button data-mode="whole" aria-pressed="false">All at once</button>
+<button data-mode="cut" aria-pressed="false">One split</button>
+<button data-mode="bytewise" aria-pressed="true">Byte by byte</button>
+</div></div>
+<div id="inspector" hidden>
+<label for="split">End first chunk at byte <output id="offset" for="split">78</output></label>
+<div class="range"><div id="marks"></div><input id="split" type="range" min="1" max="173" value="78" step="1"></div>
+<div id="jumps"><span>Jump to a failure</span></div>
+</div>
+<p id="state" role="status">Explore the measurements in this interactive comparison.</p>
+<div id="results" aria-live="polite" aria-atomic="true" hidden>
+<section class="run old"><h3>Before the fix</h3>
+<div class="score"><strong id="oldTotal"></strong> tokens</div><div class="pieces" id="oldPieces"></div>
+<p id="oldStats"></p></section>
+<section class="run fixed"><h3>After the fix</h3>
+<div class="score"><strong id="newTotal"></strong> tokens</div><div class="pieces" id="newPieces"></div>
+<p id="newStats"></p></section>
+</div>
+<p id="explain"></p>
+<noscript>Bytewise reads recorded 18 tokens before the fix and 6 after. Enable JavaScript to inspect individual splits.</noscript>
+</section>
+<div class="caption">Recorded offline. The two identical messages are intentional. Any extra copies are duplicates.</div>
+<div class="notes">
+<article>
+<h2>The split before the blank line</h2>
+<p>The old client emitted a complete JSON object while keeping it in its buffer. The next read could make it count that object again.</p>
+<pre aria-label="Split after byte 78">… "total_tokens":3}}<mark>│</mark>\n\n</pre>
+<p>Four of 173 single splits failed. Bytes 78 and 158 end the JSON objects. Bytes 79 and 159 end their first line breaks. A bytewise delivery hits both boundaries for each message.</p>
+<p>The fix waits for the blank line to finish the event. These totals measure the client’s counter. No provider billing data was involved.</p>
+<a href="https://github.com/Banan1cee/whale_girl/pull/310">Read the merged fix ↗</a>
+</article>
+<article>
+<h2>Reproduce the result</h2>
+<p>Use Node.js 20 or later from the Chunkglass repository root. Prepare the two source trees below and substitute their local paths. Review both before running their code.</p>
+<p class="refs"><a href="https://github.com/Banan1cee/whale_girl/tree/5a5e9fb0265613e670b5641d0bc0a6e71a16d7ed">Before · 5a5e9fb</a><a href="https://github.com/Banan1cee/whale_girl/tree/493de2eddf2d9c91baa46be463cea3eff92af9e9">After · 493de2e</a></p>
+<pre>node case/reproduce.mjs ../before ../after</pre>
+<p>The script loads both clients and substitutes a synthetic response in memory. It needs no API key. This page reads the saved measurements.</p>
+<p class="refs"><a href="https://github.com/jayjay9191/chunkglass/blob/main/case/reproduce.mjs">Reproduction script ↗</a><a href="results.json">Raw data ↗</a></p>
+</article>
+</div></main>
+<footer class="wrap"><span>Chunkglass / SSE</span><a href="../?case=usage">Open lab →</a></footer>
+<script type="module" src="case.mjs"></script>
+</body>
+</html>

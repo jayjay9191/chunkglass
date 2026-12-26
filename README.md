@@ -4,6 +4,8 @@ Record how an SSE response reached your parser. Replay the same bytes, in the sa
 
 [**Try the three-chunk failure**](https://jayjay9191.github.io/chunkglass/?case=repeat) · [Download the offline HTML](https://github.com/jayjay9191/chunkglass/releases/latest) · [简体中文](README.zh-CN.md)
 
+[How did 6 tokens turn into 18?](https://jayjay9191.github.io/chunkglass/case/) Compare a real client before and after the fix at all 173 byte boundaries.
+
 ## Every single split passes. One event still goes missing.
 
 Two consecutive messages say `same`. Both are valid. This deliberately faulty parser mistakes a chunk ending in `\n\n` for a retry if it matches the previous chunk byte for byte.

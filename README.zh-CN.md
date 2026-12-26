@@ -4,6 +4,8 @@
 
 [**试试三次读取才会出现的错误**](https://jayjay9191.github.io/chunkglass/?case=repeat) · [下载离线版](https://github.com/jayjay9191/chunkglass/releases/latest) · [English](README.md)
 
+[为什么 6 个 token 会被记成 18 个？](https://jayjay9191.github.io/chunkglass/case/zh.html) 切换读取方式，查看已经合并的修复在全部 173 个单切点上的结果。
+
 ## 每个切点都通过，为什么还会漏消息？
 
 连续两条消息的内容都是 `same`，两条都应该保留。演示里的解析器有个刻意保留的错误。连续两块内容相同且都以两个换行符结尾时，它会把后一块误判为重传，直接丢掉。

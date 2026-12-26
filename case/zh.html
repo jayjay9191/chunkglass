@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>为什么 6 个 token 会被记成 18 个？ · SSE · Chunkglass</title>
+<meta name="description" content="切换一条 SSE 响应的读取方式，查看真实客户端修复前后的文本与用量。">
+<link rel="canonical" href="https://jayjay9191.github.io/chunkglass/case/zh.html">
+<link rel="alternate" hreflang="en" href="https://jayjay9191.github.io/chunkglass/case/">
+<link rel="alternate" hreflang="zh-CN" href="https://jayjay9191.github.io/chunkglass/case/zh.html">
+<meta property="og:type" content="article">
+<meta property="og:title" content="为什么 6 个 token 会被记成 18 个？ · Chunkglass">
+<meta property="og:description" content="切换一条 SSE 响应的读取方式，查看真实客户端修复前后的文本与用量。">
+<meta property="og:url" content="https://jayjay9191.github.io/chunkglass/case/zh.html">
+<meta property="og:image" content="https://jayjay9191.github.io/chunkglass/case/zh.png">
+<meta property="og:image:alt" content="逐字节读入时，修复前累计 18，修复后累计 6。">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="case.css">
+</head>
+<body>
+<header><nav class="wrap">
+<a class="brand" href="../"><img src="../mark.svg" alt="" width="31" height="32">Chunkglass</a>
+<div class="links"><a id="locale" lang="en" href="./">English</a><a href="https://github.com/jayjay9191/chunkglass">GitHub ↗</a></div>
+</nav></header>
+<main class="wrap">
+<div class="intro">
+<div class="eyebrow">SSE / 客户端回归案例</div>
+<h1>为什么 6 个 token 会被记成 18 个？</h1>
+<p>同一条 174 字节的流，含两条各记 3 个 token 的消息。切换读取方式，观察客户端的计数。</p>
+</div>
+<section class="experiment" aria-labelledby="experiment-title">
+<div class="top"><h2 id="experiment-title">读取方式</h2>
+<div class="modes" role="group" aria-labelledby="experiment-title" hidden>
+<button data-mode="whole" aria-pressed="false">一次读完</button>
+<button data-mode="cut" aria-pressed="false">分两次读</button>
+<button data-mode="bytewise" aria-pressed="true">逐字节读</button>
+</div></div>
+<div id="inspector" hidden>
+<label for="split">第一块结束于第 <output id="offset" for="split">78</output> 字节</label>
+<div class="range"><div id="marks"></div><input id="split" type="range" min="1" max="173" value="78" step="1"></div>
+<div id="jumps"><span>跳到失败点</span></div>
+</div>
+<p id="state" role="status">此处可交互查看实测结果。</p>
+<div id="results" aria-live="polite" aria-atomic="true" hidden>
+<section class="run old"><h3>修复前</h3>
+<div class="score"><strong id="oldTotal"></strong> tokens</div><div class="pieces" id="oldPieces"></div>
+<p id="oldStats"></p></section>
+<section class="run fixed"><h3>修复后</h3>
+<div class="score"><strong id="newTotal"></strong> tokens</div><div class="pieces" id="newPieces"></div>
+<p id="newStats"></p></section>
+</div>
+<p id="explain"></p>
+<noscript>逐字节测试中，旧版记了 18 个 token，修复后为 6 个。启用 JavaScript 可切换分块。</noscript>
+</section>
+<div class="caption">图中展示离线实测值。两条复用的测试消息内容相同，额外出现的才是重复。</div>
+<div class="notes">
+<article>
+<h2>问题出在空行之前</h2>
+<p>旧版读到完整 JSON 就把内容发给界面，却把这段数据留在缓冲区。下一次读取到达时，同一段内容会再次计入。</p>
+<pre aria-label="第 78 字节后的切点">… "total_tokens":3}}<mark>│</mark>\n\n</pre>
+<p>只切一次时，173 个位置里有 4 个会出错。78 和 158 在右花括号之后，79 和 159 在第一个换行符之后。逐字节读入会连续触发这两种情况。</p>
+<p>修复后，客户端先等空行，再处理完整事件。这个实验记录客户端累加的用量，不能用于推算服务端收费。</p>
+<a href="https://github.com/Banan1cee/whale_girl/pull/310">查看已合并的修复 ↗</a>
+</article>
+<article>
+<h2>怎样复现</h2>
+<p>在 Chunkglass 仓库根目录使用 Node.js 20 或更新版本。准备以下两份可信的本地源码，检查后再运行脚本，将命令中的两个路径替换为实际目录。</p>
+<p class="refs"><a href="https://github.com/Banan1cee/whale_girl/tree/5a5e9fb0265613e670b5641d0bc0a6e71a16d7ed">旧版 · 5a5e9fb</a><a href="https://github.com/Banan1cee/whale_girl/tree/493de2eddf2d9c91baa46be463cea3eff92af9e9">新版 · 493de2e</a></p>
+<pre>node case/reproduce.mjs ../before ../after</pre>
+<p>脚本调用两个版本的真实客户端，用内存中的合成数据替代网络响应，不需要 API 密钥。页面只读取保存的测量结果。</p>
+<p class="refs"><a href="https://github.com/jayjay9191/chunkglass/blob/main/case/reproduce.mjs">实验脚本 ↗</a><a href="results.json">原始数据 ↗</a></p>
+</article>
+</div></main>
+<footer class="wrap"><span>Chunkglass / SSE</span><a href="../?case=usage">打开实验室 →</a></footer>
+<script type="module" src="case.mjs"></script>
+</body>
+</html>

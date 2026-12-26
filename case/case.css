@@ -1,0 +1,65 @@
+.wrap{width:min(1024px,92%)}
+.links,.refs,.top,.modes,#jumps{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.links{font-size:14px}
+.intro{padding:40px 0 26px}
+.intro h1{margin:10px 0 12px;font-size:clamp(32px,4.4vw,52px);text-wrap:balance}
+.intro p{color:var(--muted);font-size:17px;max-width:72ch}
+.experiment{background:white;border:1px solid var(--line);border-radius:19px;padding:24px 28px;box-shadow:0 8px 22px #18213a06}
+.top{justify-content:space-between;gap:12px}
+.modes{border-radius:10px;padding:4px;background:#f1f4fc;gap:0;flex-wrap:nowrap;font-size:14px}
+.modes button{color:var(--muted);min-height:39px;padding:6px 18px;border-radius:7px}
+.modes button:hover{color:var(--blue)}
+.modes [aria-pressed=true],.modes [aria-pressed=true]:hover{background:var(--blue);color:#fff}
+#results,.notes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+#results{gap:18px;margin:23px 0 16px}
+.run{padding:20px 24px;border-radius:12px;background:#f4f6fc}
+.run.old[data-diff=true]{background:#fff5f0}
+.run.fixed{background:#eef8f6}
+.run h3{font-size:15px}
+.score{display:flex;align-items:baseline;gap:10px;font-weight:600;font-size:17px}
+.score strong{font-size:54px;line-height:1.28;font-variant-numeric:tabular-nums;letter-spacing:-2px}
+.old[data-diff=true] strong{color:var(--coral)}
+.fixed strong{color:var(--mint)}
+.pieces{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;margin:10px 0 13px}
+.pieces span{display:grid;place-items:center;min-height:46px;border-radius:6px;background:#fff;border:1px solid var(--line);font-size:16px}
+.run p,.caption{color:var(--muted);font-size:14px}
+#explain{line-height:1.6}
+.caption{margin:14px 0 30px}
+.notes{gap:5%;padding:30px 0 40px;border-top:1px solid var(--line)}
+.notes h2{font-size:23px}
+.notes p{margin:14px 0;line-height:1.75}
+.notes a,footer a{color:var(--blue)}
+.notes a:hover,footer a:hover{text-decoration:underline}
+mark{background:#ffcf9f;color:#18213a}
+#inspector{padding-top:5px}
+.range{position:relative;margin:0 10px}
+#marks{height:14px;display:flex;gap:1px;position:absolute;top:15px;width:100%}
+#marks i{flex:1;background:#cfdbff}
+#marks i.hit{background:var(--coral);transform:scaleY(1.8)}
+#split{appearance:none;background:none;cursor:pointer;height:44px;position:relative;display:block;margin:0 -10px;width:calc(100% + 20px);padding:0}
+#split::-webkit-slider-thumb{appearance:none;height:32px;width:20px;border:2px solid white;border-radius:5px;background:var(--blue);box-shadow:0 0 0 1px var(--blue)}
+#split::-moz-range-thumb{height:30px;width:16px;border:2px solid white;border-radius:5px;background:var(--blue);box-shadow:0 0 0 1px var(--blue)}
+#offset{font:700 16px var(--mono);color:var(--blue)}
+#jumps{gap:8px;font-size:14px}
+#jumps button{font:600 14px var(--mono);border-radius:7px;color:var(--coral);background:#fff1e9;min-width:48px;min-height:36px}
+#jumps button:hover,#jumps button[aria-pressed=true]{color:#fff;background:var(--coral)}
+footer{border-top:1px solid var(--line);padding:22px 0 30px}
+@media(max-width:850px){
+ .experiment{padding:18px}.run{padding:18px}.pieces{gap:3px}.pieces span{font-size:13px}
+}
+@media(max-width:750px){
+ .notes,#results{grid-template-columns:1fr;gap:12px}
+ .notes{gap:28px}.pieces span{font-size:16px;min-height:37px}
+ .run{padding:16px}.score strong{font-size:40px}.pieces{margin:6px 0 9px}
+}
+@media(max-width:560px){
+ .intro{padding:26px 0 20px}.intro p{font-size:15px}
+ .modes{font-size:13px;width:100%}.modes button{padding:6px;flex:1;line-height:1.3;min-height:46px}
+ #jumps span{width:100%}#jumps button{min-height:42px;flex:1}
+ .experiment{padding:14px}.run h3{float:right;line-height:43px}.run{padding:13px}
+ .notes h2{font-size:20px}.links{font-size:13px;gap:12px}
+ .pieces span{font-size:clamp(11px,3.3vw,16px)}.score strong{font-size:36px}
+ .brand{font-size:17px;gap:4px}.brand img{width:26px}
+ .caption{font-size:13px;margin-bottom:24px}#results{margin:16px 0}
+}
+@media(forced-colors:active){[aria-pressed=true]{outline:2px solid Highlight}#marks .hit{border:1px solid CanvasText}#split{appearance:auto}}

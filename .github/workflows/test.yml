@@ -45,3 +45,6 @@ jobs:
       - run: npm ci --ignore-scripts --prefix integrations/eventsource-parser
       - run: npm run check --prefix integrations/eventsource-parser
       - run: node cli.mjs --replay examples/repeated.json --adapter integrations/eventsource-parser/adapter.mjs
+      - run: npm ci --ignore-scripts --prefix integrations/openai-node
+      - run: npm run check --prefix integrations/openai-node
+      - run: node cli.mjs --replay integrations/openai-node/chat.json --adapter integrations/openai-node/adapter.mjs

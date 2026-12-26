@@ -133,6 +133,20 @@ The [adapter](integrations/eventsource-parser/adapter.mjs) preserves both messag
 
 Keep the same UTF-8 decoder across reads. Decoding each chunk independently can corrupt a character before the parser even sees it.
 
+## Replay a chat stream with the OpenAI Node SDK
+
+A [synthetic recording](integrations/openai-node/chat.json) delivers the same `哈🐋` delta twice. Both belong in the reply. Chunkglass’s deliberately faulty demo drops the second one. The [SDK adapter](integrations/openai-node/adapter.mjs) keeps both and the usage event with `choices: []`.
+
+From the repository root on Node.js 22+, install the isolated example once. The checks then run offline using the [official SDK](https://github.com/openai/openai-node)’s SSE decoder and an in-memory `Response`. No API key or model request is involved.
+
+```sh
+npm ci --ignore-scripts --prefix integrations/openai-node
+npm run check --prefix integrations/openai-node
+node cli.mjs --replay integrations/openai-node/chat.json --adapter integrations/openai-node/adapter.mjs
+```
+
+The check verifies five JSON events at every single byte split and one byte at a time, with LF and CRLF endings. The last command tests just the recorded reads. The SDK consumes `[DONE]`. Omit `--adapter` and its path to reproduce the demo’s missing third event (exit 1).
+
 ## Check your parser
 
 ```sh

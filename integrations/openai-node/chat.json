@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "stream": "data: {\"id\":\"chatcmpl-local\",\"object\":\"chat.completion.chunk\",\"created\":0,\"model\":\"example\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"},\"finish_reason\":null}],\"usage\":null}\n\ndata: {\"id\":\"chatcmpl-local\",\"object\":\"chat.completion.chunk\",\"created\":0,\"model\":\"example\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"哈🐋\"},\"finish_reason\":null}],\"usage\":null}\n\ndata: {\"id\":\"chatcmpl-local\",\"object\":\"chat.completion.chunk\",\"created\":0,\"model\":\"example\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"哈🐋\"},\"finish_reason\":null}],\"usage\":null}\n\ndata: {\"id\":\"chatcmpl-local\",\"object\":\"chat.completion.chunk\",\"created\":0,\"model\":\"example\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":null}\n\ndata: {\"id\":\"chatcmpl-local\",\"object\":\"chat.completion.chunk\",\"created\":0,\"model\":\"example\",\"choices\":[],\"usage\":{\"prompt_tokens\":2,\"completion_tokens\":4,\"total_tokens\":6}}\n\ndata: [DONE]\n\n",
+  "model": "dedupe",
+  "cuts": [
+    194,
+    376,
+    558,
+    723,
+    897
+  ],
+  "bytes": 911
+}

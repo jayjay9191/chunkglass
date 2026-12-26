@@ -133,6 +133,20 @@ node cli.mjs --replay examples/repeated.json --adapter integrations/eventsource-
 
 要在多次读取间使用同一个 UTF-8 解码器，并保留解码状态。若每块独立解码，一个汉字被切开时，文本在送到解析器之前就可能已经损坏。
 
+## 用 OpenAI Node SDK 重放聊天流
+
+这份[合成录制](integrations/openai-node/chat.json)连续收到两条 `哈🐋`，两条都应该显示。Chunkglass 故意写错的演示解析器会丢掉第二条。[SDK 适配器](integrations/openai-node/adapter.mjs)保留了两条消息，也保留了 `choices: []` 的用量事件。
+
+在仓库根目录用 Node.js 22 或更高版本运行。第一条命令只给这个示例安装依赖，之后可离线使用。[官方 SDK](https://github.com/openai/openai-node) 的 SSE 解码器直接读取内存中的 `Response`，无需 API 密钥，也不会请求模型。
+
+```sh
+npm ci --ignore-scripts --prefix integrations/openai-node
+npm run check --prefix integrations/openai-node
+node cli.mjs --replay integrations/openai-node/chat.json --adapter integrations/openai-node/adapter.mjs
+```
+
+第二条命令分别用 LF 和 CRLF 换行，逐一验证每个字节切点和逐字节输入都能得到预期的 5 个 JSON 事件。最后一条只验证录制的分块。SDK 会消费 `[DONE]`。去掉 `--adapter` 及其路径，就能复现演示解析器丢失第 3 个事件的问题（退出码 1）。
+
 ## 检查自己的解析器
 
 ```sh

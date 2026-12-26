@@ -1,0 +1,8 @@
+{
+  "name": "chunkglass-openai-node-example",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": { "check": "node verify.mjs" },
+  "dependencies": { "openai": "7.82.1" }
+}

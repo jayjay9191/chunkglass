@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "stream": "data: {\"text\":\"same\"}\n\ndata: {\"text\":\"same\"}\n\ndata: [DONE]\n\n",
+  "model": "dedupe",
+  "cuts": [
+    23,
+    46
+  ],
+  "bytes": 60
+}

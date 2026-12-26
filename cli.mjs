@@ -11,13 +11,14 @@ const help = `Usage
   chunkglass [options] adapter.mjs fixture.sse
 
   --cut N|bytewise   Replay only this split after N bytes or one byte at a time
+  --cuts N,M,...     Replay one delivery split after those exact byte offsets
   --limit N          Sample up to N single cuts (default 2048), plus bytewise
   --json             Print one JSON report
   --help             Show this help
 
-A browser replay runs only its saved cut (up to 2 MiB). With --adapter,
-compare your own parser against its whole-input output on that same cut.
-Use --cut or --limit, never both. Fixtures must be 2 to 65536 bytes.
+A replay runs only its saved delivery (v1 or v2 JSON, up to 2 MiB).
+Use --adapter to test a trusted local parser on the same bytes and chunks.
+Use only one of --cut, --cuts and --limit. Fixtures must be 2 to 65536 bytes.
 A local adapter exports default or parse, takes Uint8Array[] and returns
 string[] or Promise<string[]>. Run only trusted adapters. They execute
 as local Node.js code with your permissions and can access the network.
@@ -41,10 +42,16 @@ function options(args) {
       if (arg === '--replay' && !replay) replay = value;
       else if (arg === '--adapter' && !adapter) adapter = value;
       else return;
-    } else if (arg === '--limit' || arg === '--cut') {
-      if (settings.cut !== undefined || settings.limit !== undefined) return;
+    } else if (arg === '--limit' || arg === '--cut' || arg === '--cuts') {
+      if (Object.keys(settings).length) return;
       const value = args[++i];
-      if (arg === '--cut' && value === 'bytewise') settings.cut = value;
+      if (arg === '--cuts') {
+        const parts = value?.split(',');
+        if (!parts?.every(n => /^[1-9]\d{0,4}$/.test(n))) return;
+        const cuts = parts.map(Number);
+        if (cuts.some((n, i) => i > 0 && n <= cuts[i-1])) return;
+        settings.cuts = cuts;
+      } else if (arg === '--cut' && value === 'bytewise') settings.cut = value;
       else if (/^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value))) {
         settings[arg.slice(2)] = Number(value);
       } else return;
@@ -52,7 +59,7 @@ function options(args) {
     else files.push(arg);
   }
   if (replay) {
-    if (demo || files.length || settings.limit !== undefined || settings.cut !== undefined) return;
+    if (demo || files.length || Object.keys(settings).length) return;
     return {demo, files:adapter ? [adapter] : [], settings, json, replay};
   }
   if (adapter || files.length !== (demo ? 0 : 2)) return;
@@ -69,9 +76,9 @@ async function run({ demo, files, settings, replay }) {
       if (!info.isFile() || info.size > replayLimit) throw new Error();
       const saved = readReplay(readFileSync(replay));
       input = Buffer.from(saved.stream);
-      settings.cut = saved.cut;
+      settings = saved.cuts ? {cuts:saved.cuts} : {cut:saved.cut};
       parse = adapters[saved.model];
-      source = {model:adapter ? 'custom' : saved.model, cut:saved.cut};
+      source = {model:adapter ? 'custom' : saved.model, ...settings};
     } catch { return { error:'Expected a valid Chunkglass replay file up to 2 MiB.' }; }
   } else if (!demo) {
     try {
@@ -82,7 +89,8 @@ async function run({ demo, files, settings, replay }) {
       input = readFileSync(fixture);
     } catch { return { error: 'Cannot read the fixture.' }; }
   }
-  if (typeof settings.cut === 'number' && settings.cut >= input.length) {
+  if (settings.cuts?.at(-1) >= input.length ||
+      (typeof settings.cut === 'number' && settings.cut >= input.length)) {
     return { error: 'Cut must be smaller than the fixture byte length.' };
   }
   if (adapter) {
@@ -94,7 +102,10 @@ async function run({ demo, files, settings, replay }) {
   }
   try {
     const result = await check(input, parse, settings);
-    if (source) result.replay = source;
+    if (source) {
+      result.replay = source;
+      delete result.cuts;
+    }
     return { ...result, failures: result.failures.map(({ cut, kind }) => ({ cut, kind })) };
   } catch {
     return { error: 'Check failed. The whole input must produce a nonempty array of strings.' };
@@ -124,6 +135,18 @@ function print(result, json) {
   else if (result.error) console.error('Chunkglass: ' + result.error);
   else {
     const { bytes, events, singleCuts, bytewise, failures } = result;
+    const cuts = result.replay?.cuts ?? result.cuts;
+    if (cuts) {
+      const count = cuts.length + 1;
+      const status = failures.length ? 'FAIL' : 'PASS';
+      const model = result.replay ? ' (' + result.replay.model + ')' : '';
+      console.log(status + '  ' + bytes + ' bytes, ' + events + ' events, ' +
+        count + ' recorded chunk' + (count===1?'':'s') + model);
+      if (cuts.length && cuts.length <= 32)
+        console.log('  --cuts ' + cuts.join(','));
+      for (const f of failures) console.log('  recorded  ' + f.kind);
+      return;
+    }
     if (result.replay) console.log(`Replay  ${result.replay.model}, cut after byte ${result.replay.cut}`);
     const status = failures.length ? 'FAIL' : 'PASS';
     console.log(`${status}  ${bytes} bytes, ${events} events, ${singleCuts}/${bytes - 1} single cuts` +

@@ -1,18 +1,68 @@
 # Chunkglass
 
-定位让流式解析器重复输出、漏掉事件或产生乱码的字节切分位置。
+记录解析器每次读到的 SSE 数据，在浏览器和命令行中按相同的字节顺序与分块方式重放。
 
-[打开交互演示](https://jayjay9191.github.io/chunkglass/) · [离线版下载](https://github.com/jayjay9191/chunkglass/releases) · [English](README.md)
+[**试试三次读取才会出现的错误**](https://jayjay9191.github.io/chunkglass/?case=repeat) · [下载离线版](https://github.com/jayjay9191/chunkglass/releases/latest) · [English](README.md)
 
-[拆开一个汉字](https://jayjay9191.github.io/chunkglass/?case=utf8) · [丢失半条消息](https://jayjay9191.github.io/chunkglass/?case=multi) · [重复统计用量](https://jayjay9191.github.io/chunkglass/?case=usage)
+## 每个切点都通过，为什么还会漏消息？
 
-[![在第 22 字节切分后，提前解析的事件从三条变为四条](assets/preview-cn.png)](https://jayjay9191.github.io/chunkglass/)
+连续两条消息的内容都是 `same`，两条都应该保留。演示里的解析器有个刻意保留的错误。连续两块内容相同且都以两个换行符结尾时，它会把后一块误判为重传，直接丢掉。
+
+| 同样 60 字节的不同读取方式 | 结果 |
+| --- | --- |
+| 试遍每个单切点 | 59 次全部通过 |
+| 每次读取 1 字节 | 通过 |
+| 分 3 次读取 23、23、14 字节 | **第二条消息消失** |
+
+[![一次读取有三条事件，按实际分块重放只剩两条](assets/preview-cn.png)](https://jayjay9191.github.io/chunkglass/?case=repeat)
+
+在[网页演示](https://jayjay9191.github.io/chunkglass/?case=repeat)中切换「录制分块」和「单切点扫描」，比较两次结果。再切换到完整缓冲，两条消息都能保留。
+
+在仓库根目录用 Node.js 20 或更高版本运行以下命令，无需安装依赖。
+
+```sh
+node cli.mjs --replay examples/repeated.json
+node cli.mjs --replay examples/repeated.json --adapter examples/parser.mjs --json
+```
+
+第一条命令按录制的分块复现丢失，预期退出码为 1。第二条用[示例适配器](examples/parser.mjs)与该适配器一次读完的结果比较，预期退出码为 0。是否把末尾的 `[DONE]` 计入输出由解析器决定。
+
+## 录制一次响应
+
+把一次有限、尚未读取的 Fetch 响应体传给 `capture`。下面的示例使用合成数据，不发起网络请求。可以在仓库根目录作为 ES 模块运行。
+
+```js
+import { capture, check } from './chunkglass.mjs';
+import parse from './examples/parser.mjs';
+
+const body = new ReadableStream({
+  start(controller) {
+    const message = 'data: {"text":"same"}\n\n';
+    for (const chunk of [message, message, 'data: [DONE]\n\n']) {
+      controller.enqueue(new TextEncoder().encode(chunk));
+    }
+    controller.close();
+  }
+});
+const response = new Response(body);
+const replay = await capture(response.body, { model: 'dedupe' });
+console.log(replay.cuts); // [23, 46]
+const report = await check(replay.stream, parse, { cuts: replay.cuts });
+console.log(report.failures); // []
+```
+
+**录制文件含完整响应。** 请使用合成数据或已脱敏的输入。将 `JSON.stringify(replay)` 保存为本地 UTF-8 JSON 文件后，可在网页打开或交给 `--replay`。只有命令行明确指定 `--adapter` 才会加载本地模块。
+
+- `capture` 会读完未锁定的 Web 流，每块必须是非空的 `Uint8Array`。使用 2 至 65,536 字节的有限 UTF-8 样本。收到超限或无效块时会取消读取。长连接需在源端设定超时。
+- 记录的是消费方实际读到的分块。缓冲和解压都可能改变分块方式。文件不保存到达时间、HTTP 头或网络传输帧。
+- 默认模型为 `buffered`。第 2 版文件用 `cuts` 保存每次切分时累计读到的字节数。空数组代表一次读完。第 1 版的单切点文件仍能使用。
+- 已知切点时，可直接运行 `node cli.mjs --demo --cuts 8,22,23,24,44,45` [重放七次读取](https://jayjay9191.github.io/chunkglass/?case=recorded)。切点必须严格递增且位于输入内部。`--cuts`、`--cut`、`--limit` 三种选项只能选一种。
+
+## 逐个排查字节切点
+
+[提前输出 JSON](https://jayjay9191.github.io/chunkglass/) · [拆开一个汉字](https://jayjay9191.github.io/chunkglass/?case=utf8) · [丢失半条消息](https://jayjay9191.github.io/chunkglass/?case=multi) · [重复统计用量](https://jayjay9191.github.io/chunkglass/?case=usage)
 
 假设服务端推送事件（SSE）客户端先收到 `data: {"text":"Hello"}`，下一次读取才收到分隔事件的空行。读完第 22 个字节，JSON 已经完整。如果客户端立即输出内容，又把这段尚未结束的事件留在缓冲区，空行到达时就会再输出一次“Hello”。
-
-## 复现一次重复输出
-
-在 [jayjay9191/chunkglass](https://github.com/jayjay9191/chunkglass) 仓库根目录运行以下命令。需要 Node.js 20 或更高版本，无需安装依赖。
 
 ```sh
 node cli.mjs --demo --cut 22
@@ -27,13 +77,13 @@ FAIL  62 bytes, 3 events, 1/61 single cuts
 
 在浏览器中选择「对话片段」和「提前输出 JSON」。点击「测试字节切分」，把切分位置移到 22，对照两列事件。选择「改用完整缓冲」后，重复事件就会消失。
 
-另外两个解析器分别演示每块独立解码 UTF-8 和丢弃不完整事件。浏览器只比较单次切分前后的 SSE `data` 字段。参考实现遇到空行才输出事件，忽略 `id`、`retry` 等字段。
+另外两个解析器分别演示每块独立解码 UTF-8 和丢弃不完整事件。浏览器只比较 SSE `data` 字段。参考实现遇到空行才输出事件，忽略 `id`、`retry` 等字段。
 
 **分享复现步骤。** 打开不超过 64 KiB 的 UTF-8 样本，找到异常切点后点击「导出复现数据」。在另一台设备上用「打开文件」选择导出的 JSON，即可恢复解析方式和字节切点。工具会重新计算两列结果，文件中保存的结果不会影响计算。
 
-浏览器在本机处理输入。**复现文件包含完整的输入和输出，请先脱敏。** 如果要保留精确的换行符，请打开原始文件，剪贴板可能会改变换行符。
+浏览器在本机处理输入。**复现文件包含完整输入，请先脱敏。** 如果要保留精确的换行符，请打开原始文件，剪贴板可能会改变换行符。
 
-对于较大的样本，浏览器按固定规则抽取部分切点。每列最多显示第一处差异附近的 60 条事件，导出时保留全部事件。要检查更多切点或接入自己的解析器，请使用命令行。
+对于较大的样本，浏览器按固定规则抽取部分切点。每列最多显示第一处差异附近的 60 条事件。要检查更多切点或接入自己的解析器，请使用命令行。
 
 ## 用命令行复测网页发现的问题
 

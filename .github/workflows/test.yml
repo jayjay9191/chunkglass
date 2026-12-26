@@ -29,4 +29,5 @@ jobs:
       - run: node --test
       - run: npm run offline
       - run: node cli.mjs --replay examples/byte-22.json --adapter examples/parser.mjs --json
+      - run: node cli.mjs --replay examples/repeated.json --adapter examples/parser.mjs --json
       - run: node cli.mjs examples/parser.mjs examples/fixture.sse

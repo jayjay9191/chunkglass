@@ -33,7 +33,7 @@ export const samples = {
 // Keep BOM handling independent of UTF-8 chunk boundaries.
 const decoder = () => new TextDecoder('utf-8', { ignoreBOM: true });
 
-// The three intentionally faulty adapters illustrate common classes of bugs.
+// The intentionally faulty adapters illustrate common classes of bugs.
 export const adapters = {
   eager(chunks) {
     const out = [], dec = decoder();
@@ -79,6 +79,15 @@ export const adapters = {
     const dec = decoder();
     return chunks.flatMap((c, i) => i ? decodedFrames(dec.decode(c)) : dataFrames(dec.decode(c)));
   },
+  dedupe(chunks) {
+    // Intentional bug: equal complete reads need not be retransmissions.
+    const kept = chunks.filter((chunk,i)=>{
+      const previous = chunks[i-1];
+      return !previous || chunk.at(-1)!==10 || chunk.at(-2)!==10 ||
+        chunk.length!==previous.length || !chunk.every((b,n)=>b===previous[n]);
+    });
+    return adapters.buffered(kept);
+  },
   buffered(chunks) {
     const dec = decoder();
     const text = chunks.map(c=>dec.decode(c,{stream:true})).join('') + dec.decode();
@@ -86,19 +95,83 @@ export const adapters = {
   },
 };
 
-// Version 1 browser replays are data. Never take output, module paths or code from a report.
+export const recorded = {stream:samples.tokens, model:'eager', cuts:[8,22,23,24,44,45]};
+
+export const repeated = {
+  stream:'data: {"text":"same"}\n\n'.repeat(2)+'data: [DONE]\n\n',
+  model:'dedupe', cuts:[23,46],
+};
+
+function validCuts(cuts, size) {
+  if (!Array.isArray(cuts) || cuts.length >= size) return false;
+  let last = 0;
+  for (const cut of cuts) {
+    if (!Number.isSafeInteger(cut) || cut <= last || cut >= size) return false;
+    last = cut;
+  }
+  return true;
+}
+
+export function splitAtCuts(data, cuts) {
+  if (!validCuts(cuts, data.length)) throw new RangeError('Invalid recorded cuts');
+  const chunks = [];
+  let start = 0;
+  for (const end of cuts) {
+    chunks.push(new Uint8Array(data.subarray(start,end)));
+    start = end;
+  }
+  chunks.push(new Uint8Array(data.subarray(start)));
+  return chunks;
+}
+
+// Read the bytes seen by the consumer, including a leading UTF-8 BOM.
+// A capture owns the supplied reader. It never fetches a URL or writes a file.
+export async function capture(body, {model='buffered'}={}) {
+  if (typeof model !== 'string' || !Object.hasOwn(adapters,model))
+    throw new TypeError('Unknown parser model');
+  const buffer = new Uint8Array(65536), cuts = [];
+  let size = 0;
+  const reader = body.getReader();
+  try {
+    while (true) {
+      const {value,done} = await reader.read();
+      if (done) break;
+      if (!(value instanceof Uint8Array) || !value.length)
+        throw new TypeError('Expected nonempty Uint8Array chunks');
+      if (size + value.length > buffer.length)
+        throw new RangeError('Capture exceeds 65536 bytes');
+      if (size) cuts.push(size);
+      buffer.set(value,size);
+      size += value.length;
+    }
+  } catch (error) {
+    // Cancelling a tee branch can wait for the other consumer indefinitely.
+    reader.cancel().catch(()=>{});
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+  if (size < 2) throw new RangeError('Need at least two bytes');
+  const stream = new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(buffer.subarray(0,size));
+  return {version:2,model,stream,bytes:size,cuts};
+}
+
+// Replays contain data only. Never trust embedded output, module paths or code.
 export const replayLimit = 2 * 1024 * 1024;
 export function readReplay(buffer) {
   if (!(buffer instanceof Uint8Array) || buffer.byteLength > replayLimit)
     throw new RangeError('Expected up to 2 MiB of replay data');
   const report = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(buffer));
-  const {version,stream,model,cut,bytes:size} = report ?? {};
-  if (version !== 1 || typeof stream !== 'string' || typeof model !== 'string' ||
-      !Object.hasOwn(adapters,model) || !Number.isSafeInteger(cut) || cut < 1 ||
-      !Number.isSafeInteger(size) || size <= cut || size > 65536 ||
+  const {version,stream,model,cut,cuts,bytes:size} = report ?? {};
+  if (typeof stream !== 'string' || typeof model !== 'string' || !Object.hasOwn(adapters,model) ||
+      !Number.isSafeInteger(size) || size < 2 || size > 65536 ||
       stream.length > size || bytes(stream).length !== size || /[\uD800-\uDFFF]/u.test(stream))
     throw new TypeError('Invalid Chunkglass replay');
-  return {stream,model,cut};
+  if (version === 1 && cuts === undefined && Number.isSafeInteger(cut) && cut >= 1 && cut < size)
+    return {stream,model,cut};
+  if (version === 2 && cut === undefined && validCuts(cuts,size))
+    return {stream,model,cuts};
+  throw new TypeError('Invalid Chunkglass replay');
 }
 
 export function offsets(length, limit = 2048) {
@@ -128,14 +201,21 @@ export function difference(expected, actual) {
 }
 
 // User adapters may be asynchronous. We only retain offsets, never their output.
-export async function check(input, parse, {limit=2048,expected,bytewise=true,cut:only}={}) {
+export async function check(input, parse, options={}) {
+  const {limit=2048,expected,cut:only,cuts:schedule} = options;
+  const recordedTrial = schedule !== undefined;
   const raw=bytes(input);
   if (raw.length<2) throw new RangeError('Need at least two bytes');
   if (raw.length>65536) throw new RangeError('Isolate a fixture of at most 65536 bytes');
   if (only!==undefined && only!=='bytewise' && (!Number.isSafeInteger(only) || only<1 || only>=raw.length))
     throw new RangeError('Cut outside stream');
-  const cuts=only===undefined ? offsets(raw.length,limit) : only==='bytewise' ? [] : [only];
-  if (only!==undefined) bytewise=only==='bytewise';
+  if (recordedTrial && (only!==undefined || options.limit!==undefined ||
+      options.bytewise!==undefined || !validCuts(schedule,raw.length)))
+    throw new RangeError('Use an increasing list of byte offsets without other cut options');
+  const recordedCuts = recordedTrial ? schedule.slice() : null;
+  const cuts = recordedTrial || only==='bytewise' ? [] :
+    only===undefined ? offsets(raw.length,limit) : [only];
+  const bytewise = !recordedTrial && (only===undefined ? options.bytewise!==false : only==='bytewise');
   const baseline=validate(await parse([raw.slice()]));
   const ref=expected===undefined ? baseline : validate(expected);
   if (!ref.length) throw new Error('No baseline events. Check the fixture and adapter.');
@@ -152,8 +232,10 @@ export async function check(input, parse, {limit=2048,expected,bytewise=true,cut
   }
   const first=difference(ref,baseline);
   if(first) failures.push({cut:'whole',...first});
+  if (recordedTrial) await trial(splitAtCuts(raw,recordedCuts),'recorded');
   for (const cut of cuts) await trial(splitAt(raw,cut),cut);
   if (bytewise) await trial(Array.from(raw,b=>Uint8Array.of(b)),'bytewise');
   return {bytes:raw.length,events:ref.length,singleCuts:cuts.length,
-    exhaustiveSingleCuts:cuts.length===raw.length-1,bytewise,failures};
+    exhaustiveSingleCuts:cuts.length===raw.length-1,bytewise,failures,
+    ...(recordedTrial ? {cuts:recordedCuts} : {})};
 }

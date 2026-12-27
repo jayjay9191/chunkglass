@@ -2,7 +2,7 @@
 
 Record how an SSE response reached your parser. Replay the same bytes, in the same chunks, in a browser or in CI.
 
-[**Try the three-chunk failure**](https://jayjay9191.github.io/chunkglass/?case=repeat) · [Download the offline HTML](https://github.com/jayjay9191/chunkglass/releases/latest) · [简体中文](README.zh-CN.md)
+[**Try the three-chunk failure**](https://jayjay9191.github.io/chunkglass/?case=repeat&mode=sweep) · [Download the offline HTML](https://github.com/jayjay9191/chunkglass/releases/latest) · [简体中文](README.zh-CN.md)
 
 [How did 6 tokens turn into 18?](https://jayjay9191.github.io/chunkglass/case/) Compare a real client before and after the fix at all 173 byte boundaries.
 
@@ -18,7 +18,9 @@ Two consecutive messages say `same`. Both are valid. This deliberately faulty pa
 
 [![The three reads produce two events while the original input produces three](assets/preview.png)](https://jayjay9191.github.io/chunkglass/?case=repeat)
 
-In the [interactive example](https://jayjay9191.github.io/chunkglass/?case=repeat), switch between **Recorded chunks** and the single-cut sweep. Try the buffered parser to keep both messages.
+[Start with just the stream](https://jayjay9191.github.io/chunkglass/?case=repeat&mode=sweep) and choose **Find failing cuts**. The browser finds 23 and 46 without a recording. Switch to the buffered parser to replay those cuts, or export the three chunks as a JSON replay.
+
+Pair search is available after a single-cut sweep on 3–1,024 bytes. It stops at the first mismatch. Cancel at any time. If you started with a recording, **Restore recording** returns to its original boundaries.
 
 Run these commands in the repository root with Node.js 20 or later. No dependencies are required.
 

@@ -95,9 +95,10 @@ li::before{content:counter(row,decimal-leading-zero);flex-shrink:0;color:#7f8aa1
 li.diff{color:#9d3117;background:#ffede4}
 li mark{color:inherit;background:#ffe18c;outline:1px solid #b97500;border-radius:2px}
 li mark:empty{border-left:2px solid #b97500}
-#reduction{margin-top:14px;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:9px;background:#eff3ff;color:#374c83;font-size:13px}
-#reduce{border:1px solid #b9c6f4;background:white;color:#2646cb;padding:6px 10px;border-radius:7px}
-#reduce:hover:not(:disabled){background:var(--blue);color:white}
+#pair-search span{flex:1 1 190px;line-height:1.5}
+#pair-search,#reduction{margin-top:14px;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:9px;background:#eff3ff;color:#374c83;font-size:13px}
+#pair-action,#reduce{border:1px solid #b9c6f4;background:white;color:#2646cb;padding:6px 10px;border-radius:7px}
+#pair-action:hover,#reduce:hover:not(:disabled){background:var(--blue);color:white}
 .actions{margin-top:18px}
 .actions button{padding:8px 13px}
 #ref{background:#ebefff;color:#2646cb;border-color:#e5eaff}

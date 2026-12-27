@@ -2,7 +2,7 @@
 
 记录解析器每次读到的 SSE 数据，在浏览器和命令行中按相同的字节顺序与分块方式重放。
 
-[**试试三次读取才会出现的错误**](https://jayjay9191.github.io/chunkglass/?case=repeat) · [下载离线版](https://github.com/jayjay9191/chunkglass/releases/latest) · [English](README.md)
+[**试试三次读取才会出现的错误**](https://jayjay9191.github.io/chunkglass/?case=repeat&mode=sweep) · [下载离线版](https://github.com/jayjay9191/chunkglass/releases/latest) · [English](README.md)
 
 [为什么 6 个 token 会被记成 18 个？](https://jayjay9191.github.io/chunkglass/case/zh.html) 切换读取方式，查看已经合并的修复在全部 173 个单切点上的结果。
 
@@ -18,7 +18,9 @@
 
 [![一次读取有三条事件，按实际分块重放只剩两条](assets/preview-cn.png)](https://jayjay9191.github.io/chunkglass/?case=repeat)
 
-在[网页演示](https://jayjay9191.github.io/chunkglass/?case=repeat)中切换「录制分块」和「单切点扫描」，比较两次结果。再切换到完整缓冲，两条消息都能保留。
+[从原始字节开始](https://jayjay9191.github.io/chunkglass/?case=repeat&mode=sweep)，点击「搜索异常切点」。无需提供录制文件，浏览器会自动找到 23 和 46。切换到完整缓冲可按相同切点对比，也可以导出三段读取的 JSON 复现文件。
+
+单切点扫描后，3～1,024 字节的样本可继续搜索双切点。找到第一组异常即停止，也可随时取消。如果之前导入过录制文件，点击「还原录制」可找回原来的分块。
 
 在仓库根目录用 Node.js 20 或更高版本运行以下命令，无需安装依赖。
 

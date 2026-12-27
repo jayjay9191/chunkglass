@@ -1,4 +1,4 @@
-import { check, adapters, bytes, samples, recorded, repeated, difference, splitAt, splitAtCuts, offsets, readReplay, replayLimit } from './chunkglass.mjs';
+import { check, adapters, bytes, samples, recorded, repeated, difference, splitAt, splitAtCuts, offsets, readReplay, replayLimit, pairLimit } from './chunkglass.mjs';
 
 const $ = id => document.getElementById(id);
 const ui = {
@@ -33,6 +33,7 @@ const parsers = {
 function labels(){
  const replaying=recording?.active;
  $('modes').hidden=!recording;
+ $('record-mode').textContent=recording?.pair?choose('Found cuts','搜索结果'):choose('Recorded chunks',ui.recordMode);
  $('record-mode').setAttribute('aria-pressed',String(!!replaying));
  $('scan-mode').setAttribute('aria-pressed',String(!replaying));
  $('intro').textContent=replaying?
@@ -41,6 +42,10 @@ function labels(){
  $('run-label').textContent=replaying?choose('Replay chunks','重放全部分块'):choose('Test byte boundaries',ui.test);
  $('foot-label').textContent=replaying?choose('Recorded chunks · Compares data fields only','录制分块 · 仅比较 data 字段'):
    choose('Single-cut sweep · Compares data fields only',ui.foot);
+ if(recording?.pair){
+   $('intro').textContent=choose('Inspect the three chunks that the search found. Switch parsers to compare the same two cuts.','查看搜索找到的三个分块。切换解析方式，在相同切点下对比结果。');
+   $('foot-label').textContent=choose('Pair replay · Compares data fields only','双切点重放 · 仅比较 data 字段');
+ }
  $('size').textContent=bytes(raw).length+choose(' bytes',' 字节');
  const lines=new Set(raw.match(/\r\n|\r|\n/g));
  $('eol').textContent=lines.size>1?choose('Mixed','混合换行'):
@@ -256,6 +261,7 @@ function paint(selectedOutput){
  $('axis').hidden=$('pointer').hidden=replaying;
  $('boundaries').hidden=!replaying;
  showReduction(delta);
+ showPairs();
  $('range').max=n-1;$('range').disabled=n===1;
  // Map the native slider hit areas onto the equal-width canvas cells.
  $('range').style.setProperty('--cell',replaying?100/n+'%':'1px');
@@ -264,6 +270,7 @@ function paint(selectedOutput){
  $('range').setAttribute('aria-label',replaying?choose('Inspect chunk','查看分块'):choose('Split point','字节切点'));
  $('export-label').textContent=replaying?choose('Export recording','导出录制分块'):
    recording?choose('Export single cut','导出单切点'):choose('Export replay',ui.export);
+ if(replaying && recording.pair)$('export-label').textContent=choose('Export found cuts','导出搜索结果');
  if(replaying && recording.original)$('export-label').textContent=choose('Export reduced replay','导出精简复现');
  if(replaying){
    stat.className=delta?'':'ok';
@@ -310,14 +317,14 @@ function paint(selectedOutput){
    tips.missing=['A repeated event disappeared','重复事件被误删',
      'The parser mistook an identical chunk for a retry. Separate events can carry the same data.',
      '解析器把相同的分块当作重传。不同的事件也可能携带相同的数据。'];
-   if(raw===repeated.stream && recording?.cuts.length===repeated.cuts.length &&
-      recording.cuts.every((c,i)=>c===repeated.cuts[i])){
+   if(raw===repeated.stream && (!replaying || (recording.cuts.length===repeated.cuts.length &&
+      recording.cuts.every((c,i)=>c===repeated.cuts[i])))){
      if(replaying){
        tips.missing[2]='Chunks 1 and 2 contain identical events. The parser mistook the second for a retry. All '+(data.length-1)+' single cuts pass.';
        tips.missing[3]='前两块各有一条内容相同的事件。解析器把第二块当作重传丢弃了。全部 '+(data.length-1)+' 个单切点都测不出这个问题。';
      }else if(!errors.size){
-       tips.match=['Every single cut passes','所有单切点均通过','Switch back to the three recorded chunks to see the parser drop the second event.',
-         '切回录制分块，按原来的三块重放，就能看到第二条事件丢失。'];
+       tips.match=['Every single cut passes','所有单切点均通过','Try Find failing cuts below. A three-chunk delivery can still lose an event.',
+         '点击下方的「搜索异常切点」，试试分三次读取时会不会漏掉一条消息。'];
      }
    }
  }
@@ -329,10 +336,81 @@ function paint(selectedOutput){
  events('actual',out,delta && delta.kind!=='missing'?focus:-1,focus,changedAt);
  $('ref').textContent=model==='buffered'?choose('Restore parser','恢复原解析器'):choose('Try buffered parser','改用完整缓冲');
 }
+// Search belongs to one sweep. Keep imported boundaries intact while inspecting a hit.
+function showPairs(){
+ const found=recording?.pair;
+ const bar=$('pair-search'), info=$('pair-info'), button=$('pair-action');
+ const size=view.data.length;
+ bar.hidden=(!found && !!recording?.active) || size<3 || size>pairLimit;
+ if(bar.hidden)return;
+ const total=(size-1)*(size-2)/2;
+ if(found){
+   const [a,b]=recording.cuts;
+   info.textContent=choose('Cuts '+a+' and '+b+' · Found on try '+found.tried+' of '+total,
+     '切点 '+a+' 和 '+b+' · 第 '+found.tried+' 次找到，共 '+total+' 组');
+   if(view.model!==found.model)info.textContent=choose('Replaying cuts '+a+' and '+b,'正在重放切点 '+a+' 和 '+b);
+   button.textContent=found.saved?choose('Restore recording','还原录制'):choose('Back to sweep','返回扫描');
+ }else if(view.search){
+   info.textContent=choose('Testing pairs','正在测试双切点')+' · '+view.search.tried+' / '+total;
+   button.textContent=choose('Cancel','取消');
+ }else{
+   info.textContent=view.pairNote?choose(...view.pairNote):
+     choose('Try three chunks · '+total+' possible splits','尝试分三次读取 · 共 '+total+' 种切法');
+   button.textContent=choose('Find failing cuts','搜索异常切点');
+   if(view.pairNote)button.textContent=choose('Search again','重新搜索');
+ }
+}
+function leavePair(restore){
+ const saved=recording.pair.saved;
+ recording=saved;
+ if(saved)saved.active=restore;
+ run();
+}
+$('pair-action').onclick=async()=>{
+ if(!view)return;
+ if(recording?.pair){leavePair(true);return}
+ if(recording?.active)return;
+ const current=view, seq=job, {data,model}=view;
+ if(current.search){
+   current.search=null;
+   current.pairNote=['Search stopped.','已停止搜索。'];
+   showPairs();return;
+ }
+ const search=current.search={tried:0};
+ const active=()=>job===seq && current.search===search;
+ showPairs();
+ let start=performance.now();
+ const parse=async parts=>{
+   if(performance.now()-start>12){
+     showPairs();
+     await new Promise(resolve=>setTimeout(resolve,0));
+     start=performance.now();
+   }
+   if(!active())throw new Error('Search cancelled');
+   if(parts.length===3)search.tried++;
+   return adapters[model](parts);
+ };
+ try{
+   const result=await check(data,parse,{pairs:true});
+   if(!active())return;
+   const hit=result.failures[0];
+   if(hit){
+     if(!Array.isArray(hit.cut))throw new Error('Invalid pair');
+     recording={active:true,cuts:hit.cut,index:1,edge:'end',pair:{saved:recording,tried:result.pairs.tried,model}};
+     run(current.cut);return;
+   }
+   current.pairNote=[result.pairs.total+' pairs tested · All match','已测试 '+result.pairs.total+' 组 · 全部一致'];
+ }catch{
+   if(active())current.pairNote=['Pair search failed.','双切点搜索失败。'];
+ }finally{
+   if(active()){current.search=null;showPairs()}
+ }
+};
+
 function showReduction(delta){
  const bar=$('reduction'), button=$('reduce'), info=$('reduction-info');
  const original=recording?.original;
- bar.hidden=!recording?.active || (!original && (!delta || recording.cuts.length<2));
+ bar.hidden=!!recording?.pair || !recording?.active || (!original && (!delta || recording.cuts.length<2));
  if(bar.hidden)return;
  button.disabled=!!view.reducing || !!view.reductionNote;
  if(original){
@@ -400,6 +478,7 @@ $('record-mode').onclick=()=>{
 };
 $('scan-mode').onclick=()=>{
  if(!recording?.active)return;
+ if(recording.pair){leavePair(false);return}
  const {index,edge,cuts}=recording;
  recording.active=false;
  // Start on the inspected edge, then keep each mode's position independently.
@@ -521,6 +600,13 @@ document.querySelectorAll('.guide').forEach(b=>b.onclick=()=>$('help').showModal
 $('close').onclick=()=>$('help').close();
 window.addEventListener('resize',drawRail);
 // Only built-in fixtures can be selected by a shared URL.
-const preset=new URLSearchParams(location.search).get('case');
+const params=new URLSearchParams(location.search);
+const preset=params.get('case');
 if(preset==='recorded'||preset==='repeat'||Object.hasOwn(samples,preset))$('fixture').value=preset;
-language();sample();
+language();
+if(preset==='repeat' && params.get('mode')==='sweep'){
+ // Discover both offsets from the stream alone, without the recorded schedule.
+ $('parser').value=repeated.model;
+ use(repeated.stream);
+ run();
+}else sample();
